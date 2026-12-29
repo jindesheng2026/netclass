@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}压轴题挑战 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:22px">压轴题挑战</h1>
+  <p class="muted" style="margin:4px 0 0;line-height:1.8">
+    面向<b>基础已经打牢、平时考试 90 分以上</b>的同学：每次 10 题，从题库里挑真正的压轴题组卷，覆盖压轴常考的函数、几何综合、动点、最值等。
+    基础还没稳的建议先去「专项训练」把知识点补齐，再来这里，不然容易挫伤信心。
+  </p>
+  {% if u.role=='student' %}
+    {% if avg is none %}
+    <p class="hint">你还没有做完的考试记录，先做一套整卷看看水平，再决定要不要上压轴。</p>
+    {% elif avg >= 90 %}
+    <p class="hint" style="color:#1b6b3a">你最近的平均分是 <b>{{ avg }}</b> 分，基础达标，可以上压轴题了。</p>
+    {% else %}
+    <p class="hint" style="color:#b3261e">你最近的平均分是 <b>{{ avg }}</b> 分，还没到 90。建议先把基础知识点补齐，再挑战压轴；当然想试也可以。</p>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% if star_ok %}
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>选年级 / 科目 / 知识点</h2><span class="muted">当前范围压轴题：{{ hard }} 道</span></div>
+  <form method="get" action="{{ url_for('challenge') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
+    <label>年级
+      <select name="grade">
+        {% for g in ['初中', '高中', '小学'] %}
+        <option {{ 'selected' if g==grade }}>{{ g }}（全学段）</option>
+        {% endfor %}
+        {% for g in grades %}<option {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>科目
+      <select name="subject">
+        {% for s in subjects %}<option {{ 'selected' if s==subject }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn" type="submit">刷新知识点</button>
+    <span class="hint" style="margin:0">换年级或科目后先点这里，下面的知识点会跟着换。</span>
+  </form>
+
+  <form method="post" action="{{ url_for('start_challenge') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+    <input type="hidden" name="grade" value="{{ grade }}">
+    <input type="hidden" name="subject" value="{{ subject }}">
+    <label style="min-width:280px">知识点（按章节分类）
+      <select name="topic">
+        <option value="">综合压轴（不限知识点）</option>
+        {% for t, c in topics %}
+        <option value="{{ t }}" {{ 'selected' if t==topic }}>{{ t }}（压轴 {{ c }} 题）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>题量
+      <select name="count"><option>6</option><option selected>10</option><option>15</option></select>
+    </label>
+    <button class="btn primary" type="submit">生成试卷，去预览</button>
+    <button class="btn" type="submit" formaction="{{ url_for('export_challenge') }}?answers=0" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出 Word · 学生版</button>
+    <button class="btn ghost" type="submit" formaction="{{ url_for('export_challenge') }}?answers=1">导出 Word · 答案版</button>
+    <a class="btn ghost" href="{{ url_for('topics', grade=grade, subject=subject) }}">先看知识点掌握度</a>
+  </form>
+  {% if topics %}
+  <p class="hint">知识点列表是按「{{ grade }} · {{ subject }}」现有压轴题自动汇总的，括号里是可选题目数；某个知识点压轴题不到 5 道时会自动用同知识点的普通题补齐，再补四五星题。压轴按「同一份卷内难度排前 1/6、题面有设问层次、有答案」判定，不用文件名猜的卷级难度。</p>
+  {% else %}
+  <p class="hint" style="color:#b3261e">这个年级科目还没攒够难档题，先按「综合压轴」用，或者去题库里补解析版卷子。</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>选年级 / 科目</h2></div>
+  <p class="hint" style="color:#b45309">{{ subject }}不参与题级星级，压轴题按「卷内难度排名」判定，这套算法只对数理化有效。换数学、物理、化学才有压轴题挑战；{{ subject }}请用<a href="{{ url_for('practice_build') }}?subject={{ subject }}">智能组卷</a>或<a href="{{ url_for('drill') }}?subject={{ subject }}">专项训练</a>。</p>
+  <form method="get" action="{{ url_for('challenge') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+    <label>年级
+      <select name="grade">
+        {% for g in ['初中', '高中', '小学'] %}
+        <option {{ 'selected' if g==grade }}>{{ g }}（全学段）</option>
+        {% endfor %}
+        {% for g in grades %}<option {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>科目
+      <select name="subject">
+        {% for s in subjects %}<option {{ 'selected' if s==subject }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn" type="submit">换个科目</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>压轴题怎么用</h2></div>
+  <p class="muted" style="line-height:1.9">
+    1. 一次 10 题，限时按题型自动给，交卷立刻出分，解答题按要点 AI 初评 + 老师复核。<br>
+    2. 先自己完整写过程，再看参考答案；不会的题直接进错题本。<br>
+    3. 同一知识点连续两次低于 60%，说明还没到压轴阶段，回专项训练补基础。
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}{{ cn }} · 质检标记 · AI金老师网校{% endblock %}
+{% block body %}
+
+<div class="card">
+  <h1 style="font-size:19px;margin-bottom:4px">{{ cn }}
+    <span class="muted" style="font-size:13px;font-weight:400">{{ flag }} · 共 {{ '{:,}'.format(tot or 0) }} 条</span>
+  </h1>
+  <p class="muted" style="margin-top:0">
+    这页只读不改：标记用于审校提醒，真正的处置（出池 / 摘图 / 重建）各自有独立脚本，跑完会回写这里的状态。
+    在池的题排在前面。
+  </p>
+  {% if tot and not n_pool %}
+  <div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:6px;padding:9px 12px;font-size:13px">
+    <b>这类已结案</b>：台账里有 {{ '{:,}'.format(tot) }} 条标记，但全部落在已出池题上，
+    <b>组卷池里已经没有带这个标记的题</b>。下面只是为了留档，可以回总览看别的毛病。
+  </div>
+  {% endif %}
+  {% if tot and n_pool and n_pool < tot %}
+  <div class="muted" style="font-size:13px">其中在池 <b style="color:#166534">{{ '{:,}'.format(n_pool) }}</b> 题，其余 {{ '{:,}'.format(tot - n_pool) }} 条在已出池题上。</div>
+  {% endif %}
+  <div style="display:flex;gap:12px;align-items:center;margin:10px 0">
+    <a class="btn" href="{{ url_for('qc_dashboard') }}">&larr; 质检总览</a>
+    {% if start > 0 %}<a class="btn" href="{{ url_for('qc_flag_list', flag=flag, start=[0, start - per]|max) }}">上一页</a>{% endif %}
+    <span class="muted">第 {{ (start // per) + 1 }} 页</span>
+    {% if has_more %}<a class="btn" href="{{ url_for('qc_flag_list', flag=flag, start=start + per) }}">下一页</a>{% endif %}
+  </div>
+</div>
+
+{% for r in rows %}
+<div class="card" style="margin-top:10px;display:flex;gap:14px;align-items:flex-start">
+  <div style="flex:0 0 340px">
+    <img src="{{ url_for('qc_review_crop', rid=r.rid, qid=r.qid) }}" style="width:100%;border:1px solid #e5e7eb;border-radius:4px">
+  </div>
+  <div style="flex:1;min-width:0">
+    <div style="font-weight:600">
+      #{{ r.qid }}
+      <a class="muted" style="font-weight:400;font-size:12px" href="{{ url_for('q_view', qid=r.qid) }}">看题</a>
+      {% if r.pickable %}<span class="badge" style="background:#dcfce7;color:#166534">在池</span>
+      {% else %}<span class="badge" style="background:#fee2e2;color:#b91c1c">已出池</span>{% endif %}
+    </div>
+    <div class="muted" style="font-size:12px;margin:3px 0">
+      卷 {{ r.rid }} · seq {{ r.seq }} · {{ r.subject or '' }} {{ r.grade or '' }} ·
+      {{ (r.detected_at or '')[:10] }} · source {{ r.source or '' }} · sev {{ r.sev }}
+    </div>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">{{ r.rname or '' }}</div>
+    <div style="font-size:13px;line-height:1.6">{{ r.brief }}</div>
+    <div class="muted" style="font-size:12px;margin-top:6px">{{ r.detail or '' }}</div>
+  </div>
+</div>
+{% endfor %}
+
+{% if not rows %}
+<div class="card" style="margin-top:10px"><p class="muted">这个标记下没有记录。</p></div>
+{% endif %}
+
+{% endblock %}

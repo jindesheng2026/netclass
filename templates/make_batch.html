@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}生成结果 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px">
+    <div>
+      <h1 style="font-size:22px;margin:0 0 4px">已生成 {{ total }} 份试卷</h1>
+      <p class="muted" style="margin:0">{{ b.grade }}{{ b.term }} · {{ b.subject }} · {{ b.edition or '北师大版' }} · {{ b.created_at }}</p>
+    </div>
+    <div style="display:flex;gap:8px">
+      <a class="btn primary" href="{{ url_for('rk.batch_zip', bid=b.id) }}" id="zipBtn"
+         data-url="{{ url_for('rk.batch_zip', bid=b.id) }}"
+         data-name="{{ b.grade }}{{ b.term }}_{{ (b.edition or '北师大版')|replace('版','') }}_整套试卷.zip">打包下载 Word（.zip）</a>
+      <a class="btn ghost" href="{{ url_for('rk.make') }}">再生成一套</a>
+    </div>
+  </div>
+
+  <div id="zipTip" style="margin-top:14px;padding:12px 14px;border:1px solid #cfe0ff;background:#f2f7ff;border-radius:10px">
+    <b style="font-size:13.5px">一次拿全部：点右上「打包下载 Word」，会得到一个 zip，里面 {{ total }} 个 Word 文件。</b>
+    <div class="muted" style="font-size:12.5px;margin-top:4px">
+      本地打包只要 5–10 秒，但整包约 8–12 MB，家用宽带往外发比较慢，下载可能要好几分钟——进度条不动是在传，别关页面。
+      等不及可以先逐份点上面每份的「Word」，或者用下面的分批下载。
+      手机微信里打开如果没反应，点右上角「···」→「在浏览器打开」再下。
+    </div>
+    <div id="zipMsg" style="display:none;margin-top:8px;font-size:13px;font-weight:600;color:#1a56db"></div>
+    {% if total > 6 %}
+    <div style="margin-top:8px;font-size:12.5px">
+      <span class="muted">网慢就分批下（每包 6 份，约 2.5 MB）：</span>
+      {% for i in range(1, (total + 5) // 6 + 1) %}
+      <a class="btn sm ghost" style="margin:2px 4px 2px 0"
+         href="{{ url_for('rk.batch_zip', bid=b.id) }}?part={{ i }}">第 {{ i }} 包</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% for g in groups %}
+  <div style="margin-top:16px">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <b style="font-size:14.5px">{{ g.name }}</b>
+      <span class="muted" style="font-size:12px">{{ g['items'][0].difficulty }} · {{ g['items']|length }} 份</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      {% for p in g['items'] %}
+      <div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fbfcff">
+        <div style="font-size:13.5px;font-weight:600;line-height:1.45">{{ p.title }}</div>
+        {% set lnq = p.live_nq if p.live_nq is defined else p.nq %}
+        {% set lsc = p.live_score if p.live_score is defined else p.total_score %}
+        <div class="muted" style="margin:4px 0 8px;font-size:12px">
+          {{ lnq }} 题 · {{ '%g'|format(lsc) }} 分
+          {% if p.dropped_n %} <span style="color:#a51b12">（已剔除 {{ p.dropped_n }} 道失效题，请重新生成）</span>{% endif %}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="btn sm" href="{{ url_for('rk.paper', pid=p.id) }}" target="_blank">预览</a>
+          <a class="btn sm" href="{{ url_for('rk.paper', pid=p.id) }}?ans=1" target="_blank">带答案</a>
+          <a class="btn sm ghost" href="{{ url_for('rk.paper_docx', pid=p.id) }}">Word</a>
+          <a class="btn sm ghost" href="{{ url_for('rk.paper_docx', pid=p.id) }}?ans=1">答案版</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <p class="hint" style="margin-top:16px">Word 版可直接打印。也可以先预览一两份，确认题量合适再整批下载——但整包里已经包含上面全部 {{ total }} 份，不用一个个点。</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var btn = document.getElementById('zipBtn');
+  var msg = document.getElementById('zipMsg');
+  if (!btn) return;
+  var busy = false;
+  btn.addEventListener('click', function(ev){
+    if (busy) { ev.preventDefault(); return; }
+    if (!window.fetch || !window.URL || !URL.createObjectURL) return;   // 老环境让浏览器自己下
+    ev.preventDefault();
+    busy = true;
+    btn.textContent = '正在打包，请稍候…';
+    btn.style.opacity = .75;
+    msg.style.display = 'block';
+    msg.style.color = '#1a56db';
+    msg.textContent = '正在打包 {{ total }} 份试卷，约 5–10 秒，请不要关闭本页…';
+    fetch(btn.getAttribute('data-url'), {credentials: 'same-origin'})
+      .then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      })
+      .then(function(blob){
+        var a = document.createElement('a');
+        var url = URL.createObjectURL(blob);
+        a.href = url;
+        a.download = btn.getAttribute('data-name');
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+        msg.style.color = '#137333';
+        msg.textContent = '✔ 打包完成（' + (blob.size / 1048576).toFixed(1) + ' MB），' + {{ total }} +
+                          ' 个 Word 已交给浏览器保存。没看到文件？看下载栏，或再点一次按钮。';
+        btn.textContent = '重新打包下载';
+        btn.style.opacity = 1;
+        busy = false;
+      })
+      .catch(function(err){
+        msg.style.color = '#b3261e';
+        msg.textContent = '打包失败了（' + err.message + '），请再点一次；还是不行就把这个页面链接发给老师。';
+        btn.textContent = '重新打包下载';
+        btn.style.opacity = 1;
+        busy = false;
+      });
+  });
+})();
+</script>
+{% endblock %}

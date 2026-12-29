@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}找答案卷 · #{{ q.id }}{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <h1 style="font-size:19px;margin:0">给 #{{ q.id }} 找答案卷</h1>
+    <a class="btn sm ghost" href="{{ url_for('qc_review', code=code) }}">← 回检查清单</a>
+  </div>
+  <p class="muted" style="margin:8px 0 0;font-size:13px">
+    这题在库里没有答案。下面列的是同一套卷的其他版本（教师版/解析版/答案册），
+    选一卷就重新解析它、按题号把答案配回来。<b>只回填答案，不动题干和解析。</b>
+    回填前会先备份到 _review_bak。
+  </p>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="muted" style="font-size:12px">当前题干</div>
+  <div style="font-size:14px;line-height:1.7;margin-top:6px">{{ q.stem }}</div>
+  <div class="muted" style="font-size:12px;margin-top:10px">来源：{{ rname or '卷#%d' % q.resource_id }} · 题序 {{ q.seq }}</div>
+</div>
+
+{% if result %}
+<div class="card" style="margin-top:14px;background:#f0fdf4;border-color:#bbf7d0">
+  <b>结果：</b>{{ result }}
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <div style="font-size:14px;font-weight:600;margin-bottom:8px">同源候选（{{ cands|length }} 卷）</div>
+  {% if not cands %}
+    <p class="muted">按卷名主干没找到同源答案卷。可以到 <a href="{{ url_for('paper', rid=q.resource_id) }}">原卷页</a> 看这套卷还有没有别的版本，或者手工补答案。</p>
+  {% else %}
+    {% for c in cands %}
+    <form method="post" action="{{ url_for('qc_review_answers', qid=q.id, code=code) }}"
+          style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #eef2f7">
+      <div style="min-width:0">
+        <a href="{{ url_for('paper', rid=c.id) }}" target="_blank" style="font-size:13.5px">{{ c.name[:52] }}</a>
+        <div class="muted" style="font-size:11.5px">
+          卷 #{{ c.id }} · 题 {{ c.question_count }} · 有答案 {{ c.answer_count }} · {{ c.parse_status }}
+        </div>
+      </div>
+      <input type="hidden" name="pick" value="{{ c.id }}">
+      <button class="btn sm" type="submit">用这卷回填</button>
+    </form>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

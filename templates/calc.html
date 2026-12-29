@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}计算训练 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card" style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
+  <div>
+    <h1 style="font-size:22px">计算专项训练</h1>
+    <p class="muted" style="margin:4px 0 0">初中 10 个计算模块在前，小学各年级在后。会做的直接在线做，交卷立刻判分。</p>
+  </div>
+  <div style="display:flex;gap:14px;align-items:center">
+    <div class="stat"><div class="k">计算资料</div><div class="v">{{ total }}<small>份</small></div></div>
+    <div class="stat"><div class="k">能在线做</div><div class="v" style="color:#1b6b3a">{{ ready }}<small>份</small></div></div>
+    {% if u.role=='teacher' %}
+    <div style="text-align:right">
+      <form method="post" action="{{ url_for('calc_parse_start') }}">
+        <button class="btn primary" type="submit" {% if not calc_todo %}disabled style="opacity:.5;cursor:not-allowed"{% endif %}>后台解析这批计算资料{% if calc_todo %}（待解析 {{ calc_todo }} 份）{% endif %}</button>
+      </form>
+      <div class="muted" style="font-size:12px;margin-top:5px">
+        {% if calc_last %}上次 {{ calc_last }} 跑 {{ calc_target }} 份，新增可判分 {{ calc_gain }} 题{% else %}尚未跑过{% endif %}
+        {% if not calc_todo %}· 队列已空{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>初中计算专项</h2><span class="muted">按模块，从有理数到一元二次方程</span></div>
+  {% if junior_groups %}
+    {% for g in junior_groups %}
+    <div class="calc-mod">
+      <div class="calc-mod-h">
+        <b>{{ loop.index }}. {{ g.name }}</b>
+        <span class="muted">{{ g.count }} 份 · 共 {{ g.questions }} 题 · 可判分 {{ g.ready }} 份</span>
+      </div>
+      <div class="calc-list">
+        {% for r in g['items'] %}
+        <div class="calc-item">
+          <div class="calc-name">
+            {{ r.name }}
+            <div class="calc-meta">
+              <span>{{ r.question_count or 0 }} 题</span>
+              {% if r.gradable %}<span class="badge green">可判分 {{ r.answer_count }} 题{% if r.groups and r.groups > 1 %} · 分 {{ r.groups }} 组{% endif %}</span>
+              {% elif r.question_count %}<span class="badge orange">已识别 · 答案不可判</span>
+              {% elif r.parse_status=='notpaper' %}<span class="badge">非试卷</span>
+              {% elif r.parse_status in ('failed','scanned') %}<span class="badge">扫描版/无法解析</span>
+              {% else %}<span class="badge">待解析</span>{% endif %}
+            </div>
+          </div>
+          <div class="calc-ops">
+            {% if r.gradable %}
+            <form method="post" action="{{ url_for('start_paper', rid=r.target) }}">
+              <input type="hidden" name="group" value="1">
+              <button class="btn sm primary" type="submit">{% if r.groups and r.groups > 1 %}做第1组/共{{ r.groups }}组{% else %}在线做{% endif %}</button>
+            </form>
+            <form method="post" action="{{ url_for('export_paper', rid=r.target) }}?answers=0">
+              <button class="btn sm" type="submit" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出Word</button>
+            </form>
+            {% endif %}
+            <a class="btn sm ghost" href="{{ url_for('paper', rid=r.target) }}">看题目</a>
+            {% if u.role=='teacher' or u.approved %}
+            <a class="btn sm ghost" href="{{ url_for('download', rid=r.target) }}">下载</a>
+            {% else %}
+            <span class="muted" style="font-size:12px">下载需老师开通</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}<div class="empty">没有初中计算资料。</div>{% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>小学计算训练</h2><span class="muted">按年级，先易后难</span></div>
+  {% if primary %}
+  <table>
+    <thead><tr><th>资料</th><th>年级</th><th>状态</th><th style="width:220px"></th></tr></thead>
+    <tbody>
+    {% for r in primary %}
+    <tr>
+      <td style="max-width:420px">{{ r.name }}</td>
+      <td style="white-space:nowrap">{{ r.grade or '通用' }}</td>
+      <td>
+        {% if r.gradable %}<span class="badge green" style="white-space:nowrap">可判分 {{ r.answer_count }} 题{% if r.groups and r.groups > 1 %} · 分 {{ r.groups }} 组{% endif %}</span>
+        {% elif r.question_count %}<span class="badge orange" style="white-space:nowrap">已识别 {{ r.question_count }} 题 · 答案不可判</span>
+        {% elif r.parse_status=='notpaper' %}<span class="badge" style="white-space:nowrap">非试卷</span>
+        {% elif r.parse_status in ('failed','scanned') %}<span class="badge" style="white-space:nowrap">扫描版/无法解析</span>
+        {% else %}<span class="badge" style="white-space:nowrap">待解析</span>{% endif %}
+      </td>
+      <td style="text-align:right;display:flex;gap:6px;justify-content:flex-end;min-width:300px">
+        {% if r.gradable %}
+        <form method="post" action="{{ url_for('start_paper', rid=r.target) }}">
+          <input type="hidden" name="group" value="1">
+          <button class="btn sm primary" type="submit">{% if r.groups and r.groups > 1 %}做第1组/共{{ r.groups }}组{% else %}在线做{% endif %}</button>
+        </form>
+        <form method="post" action="{{ url_for('export_paper', rid=r.target) }}?answers=0">
+          <button class="btn sm" type="submit" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出Word</button>
+        </form>
+        {% endif %}
+        <a class="btn sm ghost" href="{{ url_for('paper', rid=r.target) }}">看题目</a>
+        {% if u.role=='teacher' or u.approved %}
+        <a class="btn sm ghost" href="{{ url_for('download', rid=r.target) }}">下载</a>
+        {% else %}
+        <span class="muted" style="font-size:12px">下载需老师开通</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">没有小学计算资料，检查 D:\资料库\01 教学资源\计算训练。</div>{% endif %}
+</div>
+{% endblock %}

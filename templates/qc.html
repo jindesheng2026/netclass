@@ -1,0 +1,274 @@
+{% extends 'base.html' %}
+{% block title %}质检总览 · AI金老师网校{% endblock %}
+{% block body %}
+
+<div class="card">
+  <h1 style="font-size:20px;margin-bottom:4px">题库质检总览</h1>
+  <p class="muted" style="margin-top:0">
+    全部毛病统一记在 <code>quality_flags</code>（一道题可有多条），组卷只看 <code>pickable</code>，
+    页面上每道题也从这里读标记。本页是「{{ '{:,}'.format(tot.n or 0) }} 道题到底哪儿坏了」的一张表。
+  </p>
+  <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:12px">
+    <div><div class="muted">题库总量</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(tot.n or 0) }}</div></div>
+    <div><div class="muted">在组卷池</div><div style="font-size:22px;font-weight:600;color:#166534">{{ '{:,}'.format(tot.p or 0) }}</div></div>
+    <div><div class="muted">出池</div><div style="font-size:22px;font-weight:600;color:#b91c1c">{{ '{:,}'.format((tot.n or 0) - (tot.p or 0)) }}</div></div>
+    <div><div class="muted">无答案仍在池（灰显）</div><div style="font-size:22px;font-weight:600;color:#92400e">{{ '{:,}'.format(pool_noans or 0) }}</div></div>
+    <div><div class="muted">人工出池名单</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(manual_block or 0) }}</div></div>
+    <div><div class="muted">带标记仍在池</div><div style="font-size:22px;font-weight:600;color:{{ '#b91c1c' if pool_bad else '#166534' }}">{{ '{:,}'.format(pool_bad or 0) }}</div></div>
+    <div><div class="muted">标记条数</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(rows|sum(attribute='n')) }}</div></div>
+  </div>
+</div>
+
+{% if qm %}
+<div class="card" style="margin-top:14px;border-color:#c7d9f5">
+  <h2 style="font-size:16px;margin:0 0 8px">质量指标卡 <span class="muted" style="font-weight:400;font-size:13px">在池题体检 · 裁决 · 黄金集</span></h2>
+  <div style="display:flex;gap:20px;flex-wrap:wrap">
+    <div><div class="muted">题级质量分平均</div><div style="font-size:22px;font-weight:600">{{ qm.avg }}</div></div>
+    <div><div class="muted">A 级题（≥90）</div><div style="font-size:22px;font-weight:600;color:#166534">{{ '{:,}'.format(qm.na) }}</div></div>
+    <div><div class="muted">D 级题（&lt;60）</div><div style="font-size:22px;font-weight:600;color:#b26b00">{{ '{:,}'.format(qm.nd) }}</div></div>
+    <div><div class="muted">在池缺解析</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(qm.no_anl) }}</div></div>
+    <div><div class="muted">在池缺知识点</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(qm.no_kp) }}</div></div>
+    <div><div class="muted">待裁决答案冲突</div><div style="font-size:22px;font-weight:600;color:#b26b00">{{ qm.conflicts }} 组</div></div>
+    <div><div class="muted">黄金集</div><div style="font-size:22px;font-weight:600">{{ qm.golden }} 题</div></div>
+    <div><div class="muted">D 级卷 / 0 在池卷</div><div style="font-size:22px;font-weight:600">{{ '{:,}'.format(qm.dvol) }} / {{ '{:,}'.format(qm.zero_vol) }}</div></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <a class="btn sm primary" href="{{ url_for('qc_conflicts') }}">去裁决答案冲突 →</a>
+    <a class="btn sm" href="{{ url_for('qc_volumes') }}">卷级体检 →</a>
+    <a class="btn sm" href="{{ url_for('qc_random30') }}">随机抽 30 题抽检 →</a>
+  </div>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">
+    质量分是独立表 <code>question_quality</code>，只用于看板与后续加权抽题，<b>不改 pickable、不改组卷池</b>。
+    重算：卷级 <code>tools/volume_health.py --init</code>、题级 <code>tools/build_quality_score.py --apply</code>。
+  </p>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px;margin:0 0 8px">组卷池口径 <span class="muted" style="font-weight:400;font-size:13px">满足这些判据的不进池，规则在 pick_rules.py，一改全库重算</span></h2>
+  <table style="margin-top:8px">
+    <thead><tr><th style="width:130px">缺陷</th><th>判据</th></tr></thead>
+    <tbody>
+    {% for k, v in rules %}
+      <tr><td><b>{{ k }}</b></td><td style="font-size:13px">{{ v }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:13px;margin-top:10px">
+    改池子只有两条路：改 <code>pick_rules.py</code> 或把题 id 写进 <code>manual_block</code>，然后跑
+    <code>python tools/build_pickable.py</code> 全量重算并复跑一次比对池量。直接
+    <code>UPDATE questions SET pickable=…</code> 会在下一次重算时被抹掉。
+    <b>无答案题不因此出池</b>：它们留在池里、卷面灰显「待补答案」，只是不进批改卷（见下面组卷闸门）。
+  </p>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px;margin:0 0 8px">组卷闸门 <span class="muted" style="font-weight:400;font-size:13px">改完即时生效，不用重启</span></h2>
+  <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div style="max-width:640px">
+      <div style="font-size:14px;font-weight:600">无答案题不进批改卷
+        {% if noans_on %}<span class="badge green">已开</span>{% else %}<span class="badge orange">已关</span>{% endif %}
+      </div>
+      <div class="muted" style="font-size:13px;margin-top:5px">
+        开：组卷/批改卷只抽有答案的题（现状）。关：无答案题也能进卷，题面标「待补答案」，
+        批改时判「题库缺答案 · 不计分」，不拉低学生总分。
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('qc_noans_gate') }}" style="margin:0">
+      <input type="hidden" name="on" value="{{ '0' if noans_on else '1' }}">
+      <button class="btn sm {{ '' if noans_on else 'ghost' }}" type="submit">
+        {{ '关掉 · 允许无答案题进卷' if noans_on else '打开 · 排除无答案题' }}
+      </button>
+    </form>
+  </div>
+  <div class="muted" style="font-size:12px;margin-top:9px">
+    口径存在 <code>settings.noans_out_of_exam</code>：<code>1</code>=排除，<code>0</code>=放行。
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+  <div style="max-width:640px">
+    <div style="font-size:14px;font-weight:600">质量分接入抽题
+      {% if qscore_on %}<span class="badge green">已开</span>{% else %}<span class="badge orange">已关</span>{% endif %}
+    </div>
+    <div class="muted" style="font-size:13px;margin-top:5px">
+      开：按 <code>question_quality.score</code> 加权抽题（A≥90 优先 1.0、B 0.7、C 0.3），
+      D 级(&lt;60)题不进正式卷；没打分的题按 60 分处理，不误杀。
+      关：维持原来的均匀随机抽题。切换即时生效，不用重启。
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('qc_qscore_gate') }}" style="margin:0">
+    <input type="hidden" name="on" value="{{ '0' if qscore_on else '1' }}">
+    <button class="btn sm {{ '' if qscore_on else 'ghost' }}" type="submit">
+      {{ '关掉 · 恢复均匀抽题' if qscore_on else '打开 · 按质量分加权' }}
+    </button>
+  </form>
+</div>
+
+{% if codes %}
+<div class="card" style="margin-top:14px" id="review">
+  <h2 style="font-size:16px;margin:0">逐题检查 <span class="muted" style="font-weight:400;font-size:13px">每类病害各一个按钮，每类前 10 题一条条过</span></h2>
+  <p class="muted" style="font-size:13px;margin:8px 0 10px">
+    每一条都会摆出：库里现在的样子、来源试卷链接、原卷那一页的整页图、按规则修完的样子。
+    <b>点「同意入库」才写库</b>，写前自动备份；不同意就跳过，跳过的不再重复出现。
+    <br>按钮后的数字是「当前在组卷池里还带这个标记的题数」，<b>0 表示这类已结案</b>（灰按钮），只留台账记录。
+  </p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for c in codes %}
+    <a class="btn sm {{ 'ghost' if not c.inpool else '' }}"
+       href="{{ url_for('qc_flag_list', flag=c.flag) if c.flag else url_for('qc_review', code=c.code) }}"
+       {% if not c.inpool %}style="color:#9ca3af"{% endif %}>
+      {{ c.code }} {{ c.name }}
+      {% if c.inpool %}<span style="color:#166534;font-weight:600">{{ c.inpool }}</span>
+      {% else %}<span class="muted">0</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px;margin:0">逐题对照检查台 <span class="muted" style="font-weight:400;font-size:13px">按卷从头到尾一题一题对着原卷过</span></h2>
+  <p class="muted" style="font-size:13px;margin:8px 0 10px">
+    上面那些按钮是「机器已经判出来的病」，只盯台账会漏。这个检查台是老师自己翻卷子：
+    一屏 4 题，左边库里现状可直接改，右边原卷整页；看到什么毛病就打什么标签，
+    标签攒够了登记成规则，整类一并处置，后面的新解析也由入库闸门挡住。
+  </p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <a class="btn sm" href="{{ url_for('qc_inspect') }}">进入逐题对照检查台 →</a>
+    <a class="btn sm" href="{{ url_for('qc_random30') }}">🎲 随机抽 30 道数学题抽检 →</a>
+    <a class="btn sm ghost" href="{{ url_for('qc_inspect_rules') }}">问题标签汇总 / 登记规则</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px">按毛病分布</h2>
+  {% if rows %}
+  <table style="margin-top:10px">
+    <thead>
+      <tr><th>毛病</th><th>级别</th><th style="text-align:right">命中</th><th style="text-align:right">其中在池</th>
+      <th>首次发现</th><th>最近发现</th><th>样例</th></tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><b>{{ r.cn }}</b><br><span class="muted" style="font-size:12px">{{ r.flag }}</span></td>
+        <td>{% if r.sev == 1 %}<span class="badge red">出池</span>
+            {% elif r.sev == 2 %}<span class="badge" style="background:#fef3c7;color:#92400e">提示</span>
+            {% else %}<span class="badge" style="background:#e5e7eb;color:#374151">已修</span>{% endif %}</td>
+        <td style="text-align:right">{{ '{:,}'.format(r.n) }}</td>
+        <td style="text-align:right">{{ '{:,}'.format(r.inpool or 0) }}</td>
+        <td class="muted" style="font-size:12px">{{ (r.first_at or '')[:10] }}</td>
+        <td class="muted" style="font-size:12px">{{ (r.last_at or '')[:10] }}</td>
+        <td><a href="{{ url_for('q_view', qid=r.sample_qid) }}">#{{ r.sample_qid }}</a>
+            · <a href="{{ url_for('qc_flag_list', flag=r.flag) }}">看这批</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">台账为空，先跑一次：<code>python quality_gate.py --scan</code></p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px">最近发现批次</h2>
+  {% if trend %}
+  <table style="margin-top:10px;max-width:520px">
+    <thead><tr><th>日期</th><th style="text-align:right">新增标记</th></tr></thead>
+    <tbody>
+    {% for t in trend %}<tr><td>{{ t.d }}</td><td style="text-align:right">{{ '{:,}'.format(t.n) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:12px;margin-top:8px">每次扫描按主键覆盖写，同一天重扫不会重复计数。</p>
+  {% else %}
+  <p class="muted">暂无</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px">最近处置批次 <span class="muted" style="font-weight:400;font-size:13px">从 data/export 里的 D4xx 处置报告自动汇总</span></h2>
+  {% if batches %}
+  <table style="margin-top:10px">
+    <thead><tr><th style="width:90px">批次</th><th>处置内容</th><th style="width:110px">日期</th></tr></thead>
+    <tbody>
+    {% for b in batches %}
+    <tr>
+      <td><b>{{ b.batch }}</b></td>
+      <td style="font-size:13px">{{ b.title }}</td>
+      <td class="muted" style="font-size:12px">{{ b.date or '—' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:12px;margin-top:8px">每批都有对应的 md 报告 + 库内备份表，出问题按批次号回滚。</p>
+  {% else %}
+  <p class="muted">暂无处置报告</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px">出池题的学科分布</h2>
+  {% if by_subj %}
+  {% set mx = (by_subj|map(attribute='n')|max) or 1 %}
+  <table style="margin-top:10px;max-width:560px">
+    {% for b in by_subj %}
+    <tr>
+      <td style="width:90px">{{ b.s or '未标学科' }}</td>
+      <td><div style="height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden">
+        <div style="height:14px;width:{{ (100 * b.n / mx)|round(0,'floor') }}%;background:#ef4444"></div></div></td>
+      <td style="text-align:right;width:90px">{{ '{:,}'.format(b.n) }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">暂无</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px" id="rep">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <h2 style="font-size:16px;margin:0">报错目录 <span class="muted" style="font-weight:400;font-size:13px">共 {{ nrep }} 条{% if nrep_new %}，<b style="color:#b26b00">{{ nrep_new }} 条待处理</b>{% endif %}，老师组卷/讲评时点「待复核」报上来的</span></h2>
+    {% if nrep %}<a class="btn sm ghost" href="{{ url_for('qc_report_csv') }}">导出 CSV</a>{% endif %}
+  </div>
+  {% if reports %}
+  <table style="margin-top:10px">
+    <thead><tr><th>时间</th><th>题目</th><th>类型</th><th>备注</th><th>报错人</th><th>来源卷</th><th>状态</th><th>处置</th></tr></thead>
+    <tbody>
+    {% for r in reports %}
+    <tr>
+      <td class="muted" style="font-size:12px;white-space:nowrap">{{ (r.created_at or '')[5:16] }}</td>
+      <td><a href="{{ url_for('q_view', qid=r.qid) }}">#{{ r.qid }}</a> <span class="muted" style="font-size:12px">{{ (r.stem or '')[:26] }}</span></td>
+      <td><span class="badge" style="background:#fef3c7;color:#92400e">{{ rk.get(r.kind, r.kind) }}</span></td>
+      <td style="font-size:13px">{{ r.note or '—' }}</td>
+      <td class="muted" style="font-size:12px">{{ r.reporter or '—' }}</td>
+      <td class="muted" style="font-size:12px">{{ (r.rname or '')[:22] }}</td>
+      <td><span class="badge" style="background:{{ '#fef3c7' if (r.status or 'new')=='new' else '#dcfce7' }};color:{{ '#92400e' if (r.status or 'new')=='new' else '#166534' }}">{{ {'new':'待处理','done':'已处理','dismiss':'已忽略'}.get(r.status or 'new', r.status) }}</span></td>
+      <td style="white-space:nowrap">
+        {% if (r.status or 'new')=='new' %}
+        <form method="post" action="{{ url_for('qc_report_act') }}" style="display:inline;margin:0">
+          <input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="act" value="done">
+          <button class="btn sm" type="submit">已处理</button>
+        </form>
+        <form method="post" action="{{ url_for('qc_report_act') }}" style="display:inline;margin:0">
+          <input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="act" value="dismiss">
+          <button class="btn sm ghost" type="submit">忽略</button>
+        </form>
+        {% else %}
+        <form method="post" action="{{ url_for('qc_report_act') }}" style="display:inline;margin:0">
+          <input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="act" value="new">
+          <button class="btn sm ghost" type="submit">重开</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:12px;margin-top:8px">报错只记录、不自动改题。同类攒到 ≥20 条再出规则批量处理，一条一条改不划算。</p>
+  {% else %}
+  <p class="muted" style="margin-top:8px">还没有报错。在组卷预览、卷面或单题页里，题号旁边有灰色「待复核」的，点一下就能报。</p>
+  {% endif %}
+</div>
+
+{% endblock %}

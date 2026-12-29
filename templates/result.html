@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% block title %}成绩分析 · {{ e.title }}{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="score-hero">
+    <div class="ring" style="--p:{{ (rate*100)|round(0) }}%">
+      <div class="num"><b>{{ e.score|round(0)|int }}</b><span>满分 {{ e.total_score|round(0)|int }}</span></div>
+    </div>
+    <div>
+      <h1 style="font-size:22px">{{ e.title[:46] }}</h1>
+      <p class="muted" style="margin:4px 0">
+        {% if cand and cand.name %}考生：<b>{{ cand.name }}</b>（{{ cand.username }}{% if cand.grade %} · {{ cand.grade }}{% endif %}）｜{% endif %}{{ e.grade }} {{ e.subject }} ｜ 共 {{ items|length }} 题 ｜ 用时按 {{ e.duration }} 分钟设计 ｜ {{ e.submitted_at }}
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <span class="badge green">客观题 {{ summary.obj_score|round(1) }}/{{ summary.obj_total|round(1) }}</span>
+        {% if summary.pending_count %}<span class="badge orange">主观题 {{ summary.pending_count }} 题待老师复核（共 {{ summary.pending_full|round(0)|int }} 分，AI 初评 {{ summary.pending_score|round(1) }} 分）</span>{% endif %}
+        {% if summary.noanswer_count %}<span class="badge">题库缺答案 {{ summary.noanswer_count }} 题 · {{ summary.noanswer_full|round(0)|int }} 分已从满分中剔除</span>{% endif %}
+        <span class="badge blue">得分率 {{ (rate*100)|round(0) }}%</span>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+        {% if weak_tags %}
+        <form method="post" action="{{ url_for('start_drill') }}" style="margin:0">
+          <input type="hidden" name="grade" value="{{ e.grade }}">
+          <input type="hidden" name="subject" value="{{ e.subject }}">
+          <input type="hidden" name="topic" value="{{ weak_tags[0] }}">
+          <input type="hidden" name="count" value="10">
+          <input type="hidden" name="difficulty" value="">
+          <button class="btn primary" type="submit">补「{{ weak_tags[0] }}」10题</button>
+        </form>
+        {% endif %}
+        <a class="btn" href="{{ url_for('library', grade=e.grade, subject=e.subject) }}">找同年级资料</a>
+        <a class="btn ghost" href="{{ url_for('history') }}">成绩单</a>
+      </div>
+      {% if u.role=='teacher' %}
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <form method="post" action="{{ url_for('export_exam', eid=e.id) }}?answers=0">
+          <button class="btn sm" type="submit">导出 Word · 学生版</button>
+        </form>
+        <form method="post" action="{{ url_for('export_exam', eid=e.id) }}?answers=1">
+          <button class="btn sm ghost" type="submit">导出 Word · 答案版</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="card">
+    <div class="section-title" style="margin-top:0"><h2>知识点掌握度</h2><span class="muted">按本次得分率排序</span></div>
+    {% for t in tags %}
+    <div class="tbar">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ t.tag }}">{{ t.tag }}
+        <em class="muted">{{ t.n }}题</em></span>
+      <div class="bar"><div class="fill {{ 'bad' if t.level=='薄弱' else ('warn' if t.level=='需巩固' else '') }}"
+        style="width:{{ (t.rate*100)|round(0) }}%"></div></div>
+      <span class="muted">{{ (t.rate*100)|round(0) }}%</span>
+    </div>
+    {% else %}
+    <div class="empty">这份卷子没有标注知识点</div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0"><h2>漏洞诊断与建议</h2></div>
+    {% for line in lines %}<p style="margin:6px 0">{{ line }}</p>{% endfor %}
+    {% if plan %}
+    <ol class="plan" style="margin:10px 0 0;padding-left:20px">
+      {% for p in plan %}<li>{{ p[3:] if p[:2].strip() in ['1.','2.','3.'] else p }}</li>{% endfor %}
+    </ol>
+    {% endif %}
+    {% if sug %}
+    <div style="margin-top:14px">
+      <div class="muted" style="margin-bottom:6px">对应复习资料（来自你的资料库）：</div>
+      {% for s in sug[:5] %}
+      <a class="tagchip" href="{{ url_for('paper', rid=s.id) }}">📘 {{ s.name[:34] }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="section-title"><h2>逐题讲评</h2>
+  <span class="muted">客观题自动判分；解答题按参考答案要点给出初评分（紫色=待老师复核）</span></div>
+
+{% if u.role=='teacher' %}
+<form method="post" action="{{ url_for('result_review', eid=e.id) }}">
+{% endif %}
+<div class="card">
+{% for it in items %}
+  {% set q = it.q %}
+  <div class="review-item">
+    <div class="head">
+      <span><b>第 {{ loop.index }} 题</b> · {{ {'choice':'选择','multi':'多选','judge':'判断','fill':'填空','solve':'解答'}[q.qtype] }} · 满分 {{ q.score }}</span>
+      <span class="verdict {{ it.verdict }}">
+        {% if it.verdict=='right' %}✓ 正确
+        {% elif it.verdict=='wrong' %}✗ 错误
+        {% elif it.verdict=='partial' %}◐ 部分正确
+        {% elif it.verdict=='pending' %}? 待复核
+        {% elif it.verdict=='noanswer' %}⌧ 题库缺答案 · 不计分
+        {% else %}— 未作答{% endif %}
+        ｜ {{ it.score|round(1) }} 分
+      </span>
+    </div>
+    <div class="q-stem" style="margin-top:6px">{{ q.render_stem }}</div>
+    {% if q.render_options %}
+    <div style="margin-top:6px">
+      {% for letter, html in q.render_options %}
+      <div class="opt {{ 'sel' if letter in it.user_answer }}" style="cursor:default">
+        <span class="letter">{{ letter }}</span><span class="val">{{ html }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="answer-box">
+      <div>你的作答：{% if it.user_answer %}<span style="white-space:pre-wrap">{{ it.user_answer }}</span>{% else %}<span class="muted">未作答</span>{% endif %}</div>
+      <div style="margin-top:6px"><b>参考答案：</b>{% if q.answer %}{{ q.answer }}{% else %}<span class="muted">此题暂无答案（需老师批改）</span>{% endif %}</div>
+      {% if q.analysis %}<div style="margin-top:6px"><b>解析：</b><span style="white-space:pre-wrap">{{ q.analysis[:900] }}</span></div>{% endif %}
+      {% if q.tag_list %}<div style="margin-top:6px"><b>知识点：</b>{% for t in q.tag_list %}<span class="tagchip">{{ t }}</span>{% endfor %}</div>{% endif %}
+      {% if u.role=='teacher' %}
+      <div style="margin-top:8px;display:flex;align-items:center;gap:8px">
+        <span class="muted">老师给分</span>
+        <input name="score_{{ q.id }}" value="{{ it.score }}" style="width:80px;padding:5px 8px;border:1px solid var(--line);border-radius:8px">
+        <span class="muted">/ {{ q.score }}</span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+{% endfor %}
+</div>
+{% if u.role=='teacher' %}
+<div style="display:flex;gap:10px;margin-top:12px">
+  <button class="btn primary" type="submit">保存复核分数</button>
+  <span class="muted">复核后总分与知识点数据会同步更新</span>
+</div>
+</form>
+{% endif %}
+
+{% set wrong_qids = items|selectattr('verdict','in',['wrong','partial'])|map(attribute='q')|map(attribute='id')|list %}
+{% if wrong_qids %}
+<form method="post" action="{{ url_for('start_retry') }}" style="margin-top:16px">
+  <input type="hidden" name="qids" value="{{ wrong_qids|join(',') }}">
+  <button class="btn warn" type="submit">把本次错题再练一遍（{{ wrong_qids|length }} 题）</button>
+</form>
+{% endif %}
+{% endblock %}

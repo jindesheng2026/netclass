@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}待补答案 · AI金老师网校{% endblock %}
+{% block body %}
+<h1 style="font-size:22px">待补答案工作台</h1>
+<p class="muted">无答案的题按年级、学科筛出来，点「去作业帮查」会用题干前 40 字打开搜索页；查到答案后回到「改这题」填进去，保存时同一道题的其他副本会一起补上。</p>
+
+<form method="get" class="card" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+  <label>年级
+    <select name="grade">
+      <option value="">全部</option>
+      {% for g in grades %}<option value="{{ g }}" {% if g==grade %}selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>学科
+    <select name="subject">
+      <option value="">全部</option>
+      {% for s in ['数学','语文','英语','物理','化学','生物','历史','地理','道德与法治'] %}
+      <option value="{{ s }}" {% if s==subject %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label style="display:flex;gap:6px;align-items:center">
+    <input type="checkbox" name="dedupe" value="1" {% if dedupe %}checked{% endif %}> 同一道题只显示一次
+  </label>
+  <button class="btn primary" type="submit">筛选</button>
+  <a class="btn ghost" href="{{ url_for('teacher_gaps_csv', grade=grade, subject=subject) }}">导出清单（前 3000 条）</a>
+</form>
+
+<p class="muted" style="margin-top:10px">当前筛选：{{ grade or '全部年级' }} · {{ subject or '全部学科' }} ｜ 待补 {{ '{:,}'.format(total) }} 道 ｜ 第 {{ page }}/{{ pages }} 页
+  {% if after %}｜ 从 #{{ after }} 之后继续（<a href="{{ url_for('teacher_gaps', grade=grade, subject=subject, from_start=1) }}">从头开始</a>）{% endif %}</p>
+
+{% for q in rows %}
+<div class="q-card">
+  <div class="q-top">
+    <span class="q-no">#{{ q.id }}</span>
+    <span>{{ q.grade or '' }} {{ q.subject or '' }} ｜ {{ {'choice':'选择','multi':'多选','judge':'判断','fill':'填空','solve':'解答'}.get(q.qtype, q.qtype) }}
+      {% if q.n and q.n > 1 %}<span class="badge">同题 {{ q.n }} 份</span>{% endif %}
+      <a class="btn sm ghost" href="{{ url_for('question_edit', qid=q.id) }}">改这题</a>
+    </span>
+  </div>
+  <div class="q-stem">{{ q.stem[:260] }}{% if q.stem|length > 260 %}…{% endif %}</div>
+  <div class="muted" style="font-size:12px;margin-top:6px">
+    出处：{{ q.name[:60] }}
+    ｜<a href="https://www.zuoyebang.com/search?word={{ q.stem[:40]|urlencode }}" target="_blank" rel="noopener">去作业帮查</a>
+    ｜<a href="#" onclick="navigator.clipboard.writeText({{ q.stem[:80]|tojson }});this.textContent='已复制';return false">复制题干</a>
+  </div>
+</div>
+{% else %}
+<div class="card empty">这个筛选下没有待补的题了。</div>
+{% endfor %}
+
+{% if pages > 1 %}
+<div style="display:flex;gap:8px;margin:16px 0;flex-wrap:wrap">
+  {% if page > 1 %}<a class="btn ghost" href="{{ url_for('teacher_gaps', grade=grade, subject=subject, dedupe=1 if dedupe else 0, after=after or None, page=page-1) }}">上一页</a>{% endif %}
+  {% if page < pages %}<a class="btn ghost" href="{{ url_for('teacher_gaps', grade=grade, subject=subject, dedupe=1 if dedupe else 0, after=after or None, page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

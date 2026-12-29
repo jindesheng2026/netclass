@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+{% block title %}发码 · AI金老师网校{% endblock %}
+{% block body %}
+<style>
+.tc-wrap{max-width:900px;margin:0 auto}
+.tc-wrap h1{font-size:21px;margin:0 0 4px}
+.tc-wrap .sub{font-size:13px;color:var(--ink2);margin:0 0 16px}
+.tc-form{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end;
+  background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.tc-form label{font-size:13px;color:var(--ink2);display:block;margin-bottom:4px}
+.tc-form input,.tc-form select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:14px}
+.tc-made{background:#eef7ee;border:1px solid #cbe7cb;border-radius:12px;padding:14px;margin-bottom:14px}
+.tc-made code{display:inline-block;background:#fff;border:1px dashed #9ec99e;border-radius:7px;
+  padding:4px 10px;margin:4px 6px 0 0;font-size:14px;letter-spacing:.5px}
+.tc-tbl{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+.tc-tbl th,.tc-tbl td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+.tc-tbl th{background:#f6f8fd;font-weight:600;color:var(--ink2)}
+@media(max-width:700px){.tc-form{grid-template-columns:1fr 1fr}}
+</style>
+
+<div class="tc-wrap">
+  <h1>试卷卡券码</h1>
+  <p class="sub">已发 {{ stat.total or 0 }} 个，未用 {{ stat.unused or 0 }}，已用 {{ stat.used or 0 }}{% if stat.void %}，作废 {{ stat.void }}{% endif %}。每发一批都会自动追加到 data/卡密流水.csv，表被误清也能按流水找回。
+     发码后填到拼多多货卡上，买家在 <b>/redeem</b> 输入即可自助生成整套卷。</p>
+
+  <form class="tc-form" method="post">
+    <div><label>数量</label><input name="n" type="number" value="20" min="1" max="200"></div>
+    <div><label>绑定年级（可选）</label>
+      <select name="grade">
+        <option value="">不限</option>
+        {% for g in ['七年级','八年级','九年级'] %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>每码可生成套数</label><input name="quota" type="number" value="1" min="1" max="5"></div>
+    <button class="btn primary" type="submit" style="height:38px">生成</button>
+  </form>
+
+  {% if made %}
+  <div class="tc-made">
+    <b>本批 {{ made|length }} 个（批次 {{ batch }}）</b>
+    <div style="margin-top:6px">
+      {% for c in made %}<code>{{ c }}</code>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <details class="tc-made" style="background:#f2fbf4;border-color:#cfe9d6" open>
+    <summary style="cursor:pointer;font-weight:600;font-size:13.5px">导入拼多多「查看卡券」里的码（买家直接输平台码）</summary>
+    <form method="post" action="{{ url_for('rk.teacher_codes_import') }}" style="margin-top:10px">
+      <p class="hint" style="margin:0 0 8px">把买家卡券里的码整列粘进来。一行可以只放 12 位卡券码，也可以把<b>条形码一起放在同一行</b>（顺序随意），
+        导入后买家输卡券码或输条形码都能进。空格、横线、全角空白会自动清掉。</p>
+      <textarea name="codes" rows="5" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;font-size:13px"
+                placeholder="6979 0590 8531&#10;6979 0590 8532  202312031234567890"></textarea>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <label class="hint" style="margin:0">每码可生成
+          <input name="quota" type="number" value="1" min="1" max="5" style="width:56px;padding:4px 6px">
+          套</label>
+        <button class="btn sm primary" type="submit">导入</button>
+      </div>
+    </form>
+  </details>
+
+  <details class="tc-made" style="background:#f7f9ff;border-color:#d7e2fb">
+    <summary style="cursor:pointer;font-weight:600;font-size:13.5px">绑定拼多多订单条码（可选）</summary>
+    <form method="post" action="{{ url_for('rk.teacher_codes_bind') }}" style="margin-top:10px">
+      <p class="hint" style="margin:0 0 8px">每行一条：「订单条码,验证码」，也可用空格或制表符分隔。
+        绑定后买家在输码框里直接填订单条码也能进入。</p>
+      <textarea name="pairs" rows="4" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;font-size:13px"
+                placeholder="202312031234567890,6979 0590 8531"></textarea>
+      <button class="btn sm" type="submit" style="margin-top:8px">绑定</button>
+    </form>
+  </details>
+
+  <div style="display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap">
+    <form method="get" style="display:flex;gap:6px;align-items:center">
+      <input name="q" value="{{ q }}" placeholder="搜卡券码 / 条码 / 批次"
+             style="width:230px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px">
+      <button class="btn sm" type="submit">搜索</button>
+      {% if q %}<a class="btn sm ghost" href="{{ url_for('rk.teacher_codes') }}">清空</a>{% endif %}
+    </form>
+    <span class="hint" style="margin-left:auto">共 {{ total }} 条{% if pages > 1 %} · 第 {{ page }}/{{ pages }} 页{% endif %}</span>
+    <a class="btn sm ghost" href="{{ url_for('rk.teacher_codes_csv') }}">导出全部 CSV</a>
+  </div>
+
+  <details class="tc-made" style="background:#fff7f4;border-color:#f3d6cc;margin-bottom:10px">
+    <summary style="cursor:pointer;font-weight:600;font-size:13.5px">售后处理：重置次数 / 作废 / 恢复（把码粘进来，一行一个）</summary>
+    <form method="post" action="{{ url_for('rk.teacher_codes_op') }}" style="margin-top:10px">
+      <p class="hint" style="margin:0 0 8px">买家说“组错年级想重来”就点<b>重置</b>，把已用次数清零；码被泄露或要退款就点<b>作废</b>，作废后输码会被拦下；作废错了点<b>恢复</b>。</p>
+      <textarea name="codes" rows="3" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;font-size:13px"
+                placeholder="6979 0590 8531&#10;6979 0590 8532"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button class="btn sm" type="submit" name="action" value="reset">重置次数</button>
+        <button class="btn sm" type="submit" name="action" value="void"
+                onclick="return confirm('作废后买家输这个码会被拦下，确定？')">作废</button>
+        <button class="btn sm ghost" type="submit" name="action" value="restore">恢复</button>
+      </div>
+    </form>
+  </details>
+
+  <table class="tc-tbl">
+    <tr><th>卡券码</th><th>年级</th><th>套数</th><th>状态</th><th>批次</th><th>创建</th><th>操作</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><code style="cursor:pointer" title="点击复制" onclick="navigator.clipboard.writeText('{{ r.code }}');this.style.color='#1a7f37'">{{ r.code }}</code></td>
+      <td>{{ r.grade or '不限' }}</td>
+      <td>{{ r.used or 0 }}/{{ r.quota }}</td>
+      <td>{% if r.status=='void' %}<span style="color:#b42318">作废</span>{% elif r.status=='used' %}<span style="color:#1a7f37">已用</span>{% else %}未用{% endif %}</td>
+      <td>{{ r.batch }}</td>
+      <td>{{ r.created_at }}</td>
+      <td style="white-space:nowrap">
+        <form method="post" action="{{ url_for('rk.teacher_codes_op') }}" style="display:inline">
+          <input type="hidden" name="code" value="{{ r.code }}">
+          {% if r.status=='void' %}
+          <button class="btn sm ghost" name="action" value="restore" type="submit">恢复</button>
+          {% else %}
+          <button class="btn sm ghost" name="action" value="reset" type="submit" title="把已用次数清零">重置</button>
+          <button class="btn sm ghost" name="action" value="void" type="submit"
+                  onclick="return confirm('作废 {{ r.code }}？')" style="color:#b42318">作废</button>
+          {% endif %}
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  {% if pages > 1 %}
+  <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+    {% if page > 1 %}<a class="btn sm ghost" href="?p={{ page-1 }}{% if q %}&q={{ q }}{% endif %}">上一页</a>{% endif %}
+    <span class="hint" style="align-self:center">{{ page }} / {{ pages }}</span>
+    {% if page < pages %}<a class="btn sm ghost" href="?p={{ page+1 }}{% if q %}&q={{ q }}{% endif %}">下一页</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

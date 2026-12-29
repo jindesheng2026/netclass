@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}题库 #{{ q.id }} · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <div>
+      <h1 style="font-size:20px">题库序号 <span style="font-family:Consolas,monospace;color:#1b41a8">#{{ q.id }}</span>{{ rq_tag(q.id, q.resource_id, u) }}</h1>
+      <div style="margin-top:8px">
+        {% if r %}
+        <span class="badge">{{ r.stage or '—' }}</span>
+        <span class="badge">{{ r.grade or '—' }}</span>
+        <span class="badge blue">{{ r.subject or '—' }}</span>
+        <span class="badge gray">{{ r.category or '—' }}</span>
+        {% endif %}
+        <span class="badge gray">{{ {'choice':'单项选择','multi':'多项选择','judge':'判断','fill':'填空','solve':'解答','proof':'证明'}.get(q.qtype, q.qtype) }}</span>
+        <span class="badge gray">卷内第 {{ q.seq }} 题</span>
+        {% set _anspaper = (q.qf_list or [])|selectattr('flag','equalto','ans_paper')|list %}
+        {% if _anspaper %}<span class="badge" style="background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0">答案留档·不可组卷</span>
+        {% elif q.has_answer %}<span class="badge green">有答案</span>{% else %}<span class="badge" style="background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0">待补答案</span>{% endif %}
+        {% if q.opts_bad %}<span class="badge red">选项坏</span>{% endif %}
+        {% if q.cond_bad %}<span class="badge red">{% if '错位' in (q.cond_reason or '') %}解析错位{% elif '答案不完整' in (q.cond_reason or '') %}答案不完整{% else %}条件缺{% endif %}</span>{% endif %}
+        {% if q.txt_bad %}<span class="badge red">{{ q.txt_reason or '题干坏' }}</span>{% endif %}
+        {% for f in (q.qf_list or []) %}<span class="badge" style="background:#f8fafc;color:#94a3b8;border:1px solid #e6ebf0;font-weight:400" title="{{ f.detail }}">{{ {'stem_next_q':'题干吞题','empty_stem':'题干空/残','relic_stem':'解析残片','ans_is_stem':'答案即题干','fffd':'字体塌陷','mix_opt':'选项混入题干','opt_bad':'选项缺失','img_missing':'缺图','orig_unverified':'与原卷对不上','stem_tail_open':'题干悬空','footer':'页脚水印','stem_long':'题干超长','ans_empty_bracket':'答案空括号','analysis_mixed':'解析混入','ans_paper':'答案文件卷','issue_r07_block':'选项是图片','issue_r06_block':'题干图含答案','issue_r06_suspect':'图疑似含答案'}.get(f.flag, f.flag) }}</span>{% endfor %}
+      </div>
+      {% if r %}<p class="muted" style="margin-top:6px">来源卷：{{ r.name[:70] }}（卷号 #{{ r.id }}）</p>{% endif %}
+      {% if q.tag_list %}<p class="muted" style="margin-top:6px">知识点：{% for t in q.tag_list %}{% if loop.index <= 8 %}<span class="tagchip">{{ t }}</span>{% endif %}{% endfor %}</p>{% endif %}
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:170px">
+      <a class="btn primary block" href="{{ url_for('question_edit', qid=q.id) }}">改这题</a>
+      {% if r %}<a class="btn block" href="{{ url_for('paper', rid=r.id) }}">看这张卷</a>{% endif %}
+    </div>
+  </div>
+</div>
+
+{% if q.cond_reason %}
+<div class="card" style="margin-top:12px;border-color:#f0c987;background:#fffdf7">
+  <b>被判坏的原因：</b>{{ q.cond_reason }}{% if '错位' in (q.cond_reason or '') %} —— 这道题的解析讲的是卷内另一道题（解析开头的题号与题号对不上），整卷解析已撤掉，以免讲错题；题干和答案未动。{% elif '答案不完整' in (q.cond_reason or '') %} —— 答案是按小问分段给的，其中某几个小问的答案位置是空的（数值在源文件里是图形对象，文字层只留下题号）。本题已暂时不参与组卷，以免学生抽到空答案；题干与解析未动。{% endif %}
+</div>
+{% endif %}
+
+{% if q.txt_reason %}
+<div class="card" style="margin-top:12px;border-color:#f0c987;background:#fffdf7">
+  <b>题干被判坏：</b>{{ q.txt_reason }}{% if q.txt_bad %} —— {% if '缺图' in (q.txt_reason or '') %}这道题的图在抽取时整块丢了（题干提到「如图/下图」但全题没有图），读不全；已停止参与组卷，等补图后再放出来。{% else %}这道题抽取时公式被整段切掉，题干不完整；已停止参与组卷，等补全后再放出来。{% endif %}{% endif %}
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <div class="q-stem" style="font-size:15px;line-height:1.9">{{ q.stem|render_q(q.resource_id) }}</div>
+  {% if q.short_stem and u and u.role=='teacher' %}
+  <div style="margin-top:8px;padding:6px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:13px;color:#92400e">
+    题干较简（原卷原样如此）。
+    <a href="#" class="orig-locate" data-qid="{{ q.id }}" data-rid="{{ q.resource_id }}" style="margin-left:6px">定位原卷页</a>
+  </div>
+  {% endif %}
+  {% if opts %}
+  <div class="q-stem" style="margin-top:10px;line-height:1.9">
+    {% for o in opts %}
+    <div class="opt-line"><b>{{ 'ABCDEFGH'[loop.index0] }}.</b> {{ o|render_q(q.resource_id, true) }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:12px;background:#f7f8fa;border-color:#e3e6ec">
+  {% if hide_ans %}
+  <div style="color:#96570a;font-size:13px">这道题在你正在做的考试里，交卷之后才能看答案与解析。</div>
+  {% else %}
+  <details{% if not q.has_answer %} open{% endif %}>
+    <summary style="cursor:pointer;color:#0b7a3c;font-size:13px">
+      答案与解析{% if not q.has_answer %}<span style="color:#94a3b8;font-weight:400">（待补答案，本题答案还没补进来）</span>{% endif %}
+    </summary>
+    <div class="q-stem" style="margin-top:8px;font-size:14px;line-height:1.85">
+      <div><b>答案：</b>{{ (q.answer or '（无）')|render_q(q.resource_id) }}</div>
+      {% if q.analysis %}<div style="margin-top:8px;color:#444;border-top:1px dashed #e3e6ec;padding-top:8px"><b>解析：</b>{{ q.analysis|render_q(q.resource_id) }}</div>{% endif %}
+    </div>
+  </details>
+  {% endif %}
+</div>
+
+{% if sibs %}
+<div class="card" style="margin-top:12px">
+  <div class="muted">题库里还有 {{ sibs|length }} 道同题副本（改一处，其余需要的话可以一起处理）：</div>
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+    {% for s in sibs %}
+    <a class="btn sm ghost" href="{{ url_for('q_view', qid=s.id) }}">#{{ s.id }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<p class="muted" style="margin-top:14px">以后看到坏题，直接把「#数字」发给我就行；也可以在地址栏用 <code>/q/序号</code> 直接查。</p>
+
+<script>
+(function(){
+  document.querySelectorAll('.orig-locate').forEach(function(el){
+    el.addEventListener('click', function(ev){
+      ev.preventDefault();
+      if (el.dataset.pno) { window.open(el.href, '_blank'); return; }
+      if (el.dataset.busy) return;
+      el.dataset.busy = '1';
+      el.textContent = '定位中…（这卷是 Word 的话第一次要转 PDF，约 5 秒）';
+      fetch('/qc/review/locate?qid=' + el.dataset.qid)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          delete el.dataset.busy;
+          if (!d.ok || !d.pages || !d.pages.length) {
+            el.textContent = '定位不到页码（原卷可能不在盘上），可按题干在 PDF 里找';
+            return;
+          }
+          var pno = d.pages[0];
+          if (d.crop && d.crop.url) {
+            el.dataset.pno = pno;
+            el.href = d.crop.url;
+            el.target = '_blank';
+            el.rel = 'noopener';
+            el.textContent = '本题原卷区域（第 ' + pno + ' 页），再点重开';
+            window.open(d.crop.url, '_blank');
+            return;
+          }
+          el.dataset.pno = pno;
+          el.href = '/qc/review/page/' + el.dataset.rid + '/' + pno + '.png';
+          el.target = '_blank';
+          el.rel = 'noopener';
+          el.textContent = '原卷第 ' + pno + ' 页' + (d.exact ? '' : '（大概页）') + '，再点重开';
+          window.open(el.href, '_blank');
+        })
+        .catch(function(){
+          delete el.dataset.busy;
+          el.textContent = '定位失败，稍后再点一次';
+        });
+    });
+  });
+})();
+</script>
+{% endblock %}

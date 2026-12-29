@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}错题本 · AI金老师网校{% endblock %}
+{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px">
+  <div>
+    <h1 style="font-size:22px">错题本</h1>
+    <p class="muted">系统自动收集做错和没做的题，按知识点归类，可以直接重做。</p>
+  </div>
+  {% if wrong %}
+  <form method="post" action="{{ url_for('start_retry') }}">
+    <input type="hidden" name="qids" value="{{ wrong|map(attribute=0)|map(attribute='id')|join(',') }}">
+    <button class="btn primary" type="submit">重做最近 {{ wrong|length }} 道错题</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>错题集中的知识点</h2></div>
+  {% for t in tags[:8] %}
+  <div class="tbar">
+    <span>{{ t.tag }} <em class="muted">{{ t.n }}题</em></span>
+    <div class="bar"><div class="fill {{ 'bad' if t.n >= 5 else 'warn' }}" style="width:{{ (t.share*100)|round(0) }}%"></div></div>
+    <span class="muted">占 {{ (t.share*100)|round(0) }}%</span>
+  </div>
+  {% else %}<div class="empty">暂无错题，保持！</div>{% endfor %}
+</div>
+
+<div class="section-title"><h2>错题明细</h2><span class="muted">最近 80 条</span></div>
+{% for q, v, s in wrong %}
+<div class="q-card">
+  <div class="q-top">
+    <span class="q-no">第 {{ q.seq }} 题 · {{ {'choice':'选择','multi':'多选','judge':'判断','fill':'填空','solve':'解答'}[q.qtype] }}</span>
+    <span class="verdict {{ v }}">{{ '✗ 错误' if v=='wrong' else ('◐ 部分正确' if v=='partial' else '— 未作答') }}</span>
+  </div>
+  <div class="q-stem">{{ q.stem|render_q(q.resource_id) }}</div>
+  <div class="answer-box">
+    <div>我的作答：{% if q.user_answer is defined and q.user_answer %}{{ q.user_answer }}{% else %}<span class="muted">未作答或已覆盖</span>{% endif %}</div>
+    <div style="margin-top:6px"><b>正确答案：</b>{{ q.answer or '暂无' }}</div>
+    {% if q.tag_list %}<div style="margin-top:6px">{% for t in q.tag_list %}<span class="tagchip">{{ t }}</span>{% endfor %}</div>{% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card empty">还没有错题记录。</div>
+{% endfor %}
+{% endblock %}

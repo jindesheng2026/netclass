@@ -1,0 +1,13 @@
+import sqlite3
+c=sqlite3.connect(r'E:\jin\netclass\data\app.db',timeout=60); c.text_factory=str; cur=c.cursor()
+r=cur.execute("select q.id,q.resource_id,q.seq,q.qtype,length(q.stem),q.stem,q.answer,q.analysis,q.pickable,q.cond_bad,q.cond_reason,q.opts_bad,q.has_answer from questions q where q.id=1950306").fetchone()
+print('题',r[0],'卷',r[1],'序号',r[2],'题型',r[3],'题干长度',r[4])
+print('pickable=%s cond_bad=%s reason=%s opts_bad=%s has_answer=%s'%(r[8],r[9],r[10],r[11],r[12]))
+print('--- 题干')
+print(r[5])
+print('--- 答案',repr(r[6]))
+print('--- 解析前 400',repr((r[7] or '')[:400]))
+print('=== 该卷概况')
+for x in cur.execute("select id,name,question_count,answer_count,parse_status,quality,internal_only,dup_of,stage,grade,subject,category from resources where id=?",(r[1],)): print(x)
+print('=== 该卷其它题状态')
+print(cur.execute("select pickable,cond_bad,count(*) from questions where resource_id=? group by 1,2",(r[1],)).fetchall())

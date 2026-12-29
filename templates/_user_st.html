@@ -1,0 +1,4 @@
+{% if r.role=='teacher' %}<span class="badge green">已开通</span>
+{% elif r.disabled %}<span class="badge red">已停用</span>
+{% elif r.approved %}<span class="badge green">已开通</span>
+{% else %}<span class="badge orange">待确认</span>{% endif %}

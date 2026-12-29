@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}{{ r.name }} · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <div style="max-width:720px">
+      <h1 style="font-size:20px;line-height:1.5">{{ r.name }}</h1>
+      <div style="margin-top:6px">
+        {% if r.stage %}<span class="badge blue">{{ r.stage }}</span>{% endif %}
+        {% if r.grade %}<span class="badge">{{ r.grade }}</span>{% endif %}
+        {% if r.subject %}<span class="badge blue">{{ r.subject }}</span>{% endif %}
+        <span class="badge gray">{{ r.category }}</span>
+        {% if r.edition %}<span class="badge gray">{{ r.edition }}</span>{% endif %}
+        {% if r.unit %}<span class="badge gray">{{ r.unit }}</span>{% endif %}
+      </div>
+      <p class="muted" style="margin-top:8px">
+        {{ (r.ext or '')|replace('.','')|upper }} 文档 ｜ {{ ((r.size or 0)/1024)|round(0)|int }} KB ｜
+        {% if r.parse_status=='parsed' %}
+          <span style="color:#0b7a3c">已解析 {{ r.question_count }} 题，其中 {{ r.answer_count }} 题带答案（解答题答案多为「见解析」或图片）</span>
+        {% elif r.parse_status=='visual' %}
+          <span style="color:#0b7a3c">已人工视觉重解析 {{ r.question_count }} 题，全部带答案</span>
+        {% elif r.parse_status=='noanswer' %}
+          <span style="color:#96570a">已解析 {{ r.question_count }} 题，但答案多为图片/解析文字，暂不能自动判分，可下载原卷</span>
+        {% elif r.parse_status=='scanned' %}
+          <span style="color:#a51b12">这是扫描/图片版，无法转成在线题目</span>
+        {% elif r.parse_status=='failed' %}
+          <span style="color:#a51b12">解析失败：{{ r.parse_msg }}</span>
+        {% elif r.parse_status=='notpaper' %}
+          <span style="color:#64748b">这是答题卡 / 答题纸 / 纯答案文件（没有题目正文），已标为「非试卷」，不参与解析和组卷</span>
+        {% else %}
+          <span class="muted">尚未解析</span>
+        {% endif %}
+      </p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:190px">
+      {% if r.answer_count and r.answer_count >= 3 %}
+      <form method="post" action="{{ url_for('start_paper', rid=r.id) }}">
+        <button class="btn primary block" type="submit">开始在线考试</button>
+      </form>
+      {% elif not r.question_count and r.parse_status!='notpaper' %}
+      <form method="post" action="{{ url_for('paper_parse', rid=r.id) }}">
+        <button class="btn primary block" type="submit">解析成在线试卷</button>
+      </form>
+      {% endif %}
+      {% if u.role == 'teacher' or u.approved %}
+      <a class="btn block" href="{{ url_for('download', rid=r.id) }}">下载/打印原卷</a>
+      {% if r.question_count %}
+      <form method="post" action="{{ url_for('export_paper', rid=r.id) }}?answers=0" style="margin-top:8px">
+        <button class="btn block" type="submit">导出 Word · 学生版（可打印）</button>
+      </form>
+      <form method="post" action="{{ url_for('export_paper', rid=r.id) }}?answers=1" style="margin-top:8px">
+        <button class="btn block" type="submit">导出 Word · 答案版</button>
+      </form>
+      {% endif %}
+      {% else %}
+      <div class="muted" style="margin-top:10px;padding:10px 12px;border:1px dashed #d6dbe6;border-radius:8px;font-size:13px">
+        下载原卷和导出 Word 要老师在「账号审核」里开通这个账号，开通后就能用；在线做题现在就能用。
+      </div>
+      {% endif %}
+      {% if u.role == 'teacher' and r.question_count %}
+      <a class="btn block" style="border-color:#9dbcf3;color:#1b41a8" href="{{ url_for('paper_answers', rid=r.id) }}">补录答案（老师）</a>
+      {% endif %}
+      {% if u.role == 'teacher' and r.question_count %}
+      <form method="post" action="{{ url_for('paper_parse', rid=r.id) }}">
+        <input type="hidden" name="force" value="1">
+        <button class="btn ghost block" type="submit">重新解析</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if r.question_count and r.question_count < 5 %}
+<div class="card" style="margin-top:14px;border-color:#f0c987;background:#fffdf7">
+  <b>提示：</b>这份卷子只识别出 {{ r.question_count }} 道题，可能是排版比较特殊（大量公式图片/表格）。建议对照原卷使用，或者换一份试卷。
+</div>
+{% endif %}
+
+{% if r.parse_status=='notpaper' %}
+<div class="card empty">这是非试卷文件（答题卡 / 答题纸 / 纯答案文件），没有题目正文。这份文件留着只为下载打印或作为答案来源，不需要解析。</div>
+{% else %}
+<div class="section-title"><h2>题目预览</h2><span class="muted">共 {{ live|length }} 题{% if qs|length != live|length %}（另有 {{ qs|length - live|length }} 题不宜组卷：{% if n_cond %}缺已知条件 {{ n_cond }} 题{% endif %}{% if qs|length - live|length > n_cond %}{% if n_cond %}、{% endif %}无题干/讲义长段/“如图”却没图{% endif %}）{% endif %} ｜ 总分 {{ live|sum(attribute='score')|round(0)|int }}</span></div>
+{% for q in preview %}
+<div class="q-card">
+  <div class="q-top">
+    <span class="q-no">第 {{ q.seq }} 题</span>
+    {% if u and u.role=='teacher' %}<span class="badge" style="background:#eef2ff;color:#1b41a8;font-family:Consolas,monospace" title="题库序号，报错时报这个号">#{{ q.id }}</span>{{ rq_tag(q.id, r.id, u) }}{% endif %}
+    <span>{{ {'choice':'单项选择','multi':'多项选择','judge':'判断','fill':'填空','solve':'解答'}[q.qtype] }} ｜ {{ q.score }}分 ｜ {{ q.difficulty }}
+      {% if q.has_answer %}<span class="badge green">有答案</span>{% else %}<span class="badge" style="background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0">待补答案</span>{% endif %}
+      {% if u and u.role=='teacher' %}<a class="btn sm ghost" href="{{ url_for('question_edit', qid=q.id) }}">改这题</a>{% endif %}
+    </span>
+  </div>
+  <div class="q-stem">{{ q.stem|render_q(r.id) }}</div>
+  {% if q.qtype in ('choice','multi','judge') %}
+  <div class="q-stem" style="margin-top:4px;line-height:1.9">
+    {% if q.qtype == 'judge' %}
+      <div><b>A.</b> 正确　　<b>B.</b> 错误</div>
+    {% else %}
+      {% for o in q.options_list %}
+      <div class="opt-line"><b>{{ 'ABCDEFGH'[loop.index0] }}.</b> {{ o|render_q(r.id, true) }}</div>
+      {% endfor %}
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if u and u.role=='teacher' and q.has_answer %}
+  <details style="margin-top:8px;border-top:1px dashed #e3e6ec;padding-top:6px">
+    <summary style="cursor:pointer;color:#0b7a3c;font-size:13px">展开答案与解析</summary>
+    <div class="q-stem" style="margin-top:6px"><b>答案：</b>{{ (q.answer or '见解析')|render_q(r.id) }}</div>
+    {% if q.analysis %}<div class="q-stem" style="margin-top:4px;color:#444"><b>解析：</b>{{ q.analysis|render_q(r.id) }}</div>{% endif %}
+  </details>
+  {% endif %}
+</div>
+{% else %}
+<div class="card empty">还没有解析题目。点右边「解析成在线试卷」试试。</div>
+{% endfor %}
+{% endif %}
+
+{% if u and u.role=='teacher' and qs %}
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>全部题号</h2>
+    <span class="muted">点序号看这一题；<b style="color:#a51b12">红标</b> = 已排除出组卷（选项坏 / 条件缺 / 题干残缺）；<span style="color:#94a3b8">灰色 = 待补答案（能否进卷看质检页的「组卷闸门」）</span></span></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+    {% for q in qs %}
+    <a class="btn sm ghost" style="padding:2px 8px;font-size:12px;{{ 'border-color:#e3b0aa;color:#a51b12' if (q.opts_bad or q.cond_bad or q.txt_bad) else ('background:#f8fafc;border-color:#e8edf5;color:#94a3b8;font-weight:400' if not q.has_answer) }}"
+       href="{{ url_for('q_view', qid=q.id) }}" title="卷内第 {{ q.seq }} 题{% if not q.has_answer %} · 待补答案{% endif %}{% if q.opts_bad %} · 选项坏{% endif %}{% if q.cond_bad %} · 条件缺{% endif %}{% if q.txt_bad %} · 题干残缺{% endif %}">
+      第{{ q.seq }}题 #{{ q.id }}{% if q.opts_bad or q.cond_bad or q.txt_bad %} ⚠{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

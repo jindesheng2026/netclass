@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}卷级体检 · 质检 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:19px;margin-bottom:4px">卷级体检
+    <span class="muted" style="font-size:13px;font-weight:400">{{ '{:,}'.format(tot) }} 卷符合筛选 · {{ '{:,}'.format(zero) }} 卷 0 题在池</span>
+  </h1>
+  <p class="muted" style="margin-top:0">
+    每卷按「答案抽取率 40 + 入池率 25 + 解析覆盖 20 + 知识点覆盖 15」打分：A≥75、B≥55、C≥35、D&lt;35。
+    分数只是排优先级的抓手，不自动拦卷；要把 D 级挡在解析前，在设置里把 <code>vol_gate</code> 置 1。
+  </p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <a class="btn" href="{{ url_for('qc_dashboard') }}">&larr; 质检总览</a>
+    <a class="btn ghost {{ 'primary' if not grade and not reason }}" href="{{ url_for('qc_volumes') }}">全部</a>
+    {% for d in dist %}<a class="btn ghost {{ 'primary' if grade==d.grade }}" href="{{ url_for('qc_volumes', grade=d.grade) }}">{{ d.grade }} 级 {{ d.c }} 卷</a>{% endfor %}
+    {% if start > 0 %}<a class="btn" href="{{ url_for('qc_volumes', grade=grade, reason=reason, start=[0, start - per]|max) }}">上一页</a>{% endif %}
+    <span class="muted" style="align-self:center">第 {{ (start // per) + 1 }} 页</span>
+    {% if has_more %}<a class="btn" href="{{ url_for('qc_volumes', grade=grade, reason=reason, start=start + per) }}">下一页</a>{% endif %}
+  </div>
+</div>
+
+{% if reasons %}
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>0 在池卷的原因分布</h2></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for r in reasons %}
+    <a class="btn sm ghost {{ 'primary' if reason==r.reason }}" href="{{ url_for('qc_volumes', reason=r.reason) }}">{{ r.reason or '未分类' }} · {{ r.c }}</a>
+    {% endfor %}
+  </div>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">
+    无答案卷要先补答案再重解析；重复卷/内部卷/答案卷本来就不该进池，属于正常归类；
+    「其他」和「质检 block 全出池」才是值得回看解析器的部分。
+  </p>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>卷清单（分数低在前）</h2></div>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>卷号</th><th>等级</th><th>题数</th><th>有答案</th><th>在池</th><th>解析</th><th>知识点</th><th>原因</th><th>卷名</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>#{{ r.rid }}</td>
+      <td><b>{{ r.grade or '—' }}</b> <span class="muted" style="font-size:12px">{{ r.score }}</span></td>
+      <td>{{ r.n }}</td>
+      <td>{{ r.n_ans }} <span class="muted" style="font-size:12px">{{ (r.ans_rate * 100)|round|int }}%</span></td>
+      <td>{{ r.n_pool }}</td>
+      <td>{{ (r.anl_rate * 100)|round|int }}%</td>
+      <td>{{ (r.kp_rate * 100)|round|int }}%</td>
+      <td class="muted" style="font-size:12px">{{ r.reason or '—' }}</td>
+      <td class="muted" style="font-size:12px">{{ (r.rname or '')[:40] }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">没有符合筛选的卷。</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

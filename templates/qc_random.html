@@ -1,0 +1,314 @@
+{% extends 'base.html' %}
+{% block title %}随机抽检台 · AI金老师网校{% endblock %}
+{% block body %}
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <div>
+      <h1 style="font-size:19px;margin:0">随机抽检台</h1>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">
+        从在池{{ subj }}题里随机抽 {{ items|length }} 道，逐题对照原卷人工检测；看到毛病当场打标签，
+        或直接在左栏改完点「保存修正」。<b>点保存才写库</b>，写前自动备份。
+      </p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn sm" href="{{ url_for('qc_random30', subject=subj, grade=grade, n=n) }}">🔄 换一批</a>
+      <a class="btn sm ghost" href="{{ url_for('qc_inspect') }}">← 逐题对照检查台</a>
+      <a class="btn sm ghost" href="{{ url_for('qc_inspect_rules') }}">标签汇总</a>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+    <form method="get" action="{{ url_for('qc_random30') }}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span class="muted" style="font-size:12px">年级</span>
+      <select name="grade" style="font-size:13px;padding:5px 8px;border:1px solid #dbe3ec;border-radius:6px">
+        <option value="">全部</option>
+        {% for g in ['七年级','八年级','九年级','一年级','二年级','三年级','四年级','五年级','六年级'] %}
+        <option value="{{ g }}" {{ 'selected' if grade == g else '' }}>{{ g }}</option>
+        {% endfor %}
+      </select>
+      <span class="muted" style="font-size:12px">题数</span>
+      <select name="n" style="font-size:13px;padding:5px 8px;border:1px solid #dbe3ec;border-radius:6px">
+        {% for v in [10, 20, 30, 50] %}
+        <option value="{{ v }}" {{ 'selected' if n == v else '' }}>{{ v }}</option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="subject" value="{{ subj }}">
+      <button class="btn sm" type="submit">抽样</button>
+    </form>
+    <span class="muted" style="font-size:12px">抽样口径：在池、有答案、选项正常；每题右边自动定位原卷页。</span>
+  </div>
+</div>
+
+{% for it in items %}
+{% set q = it.q %}
+<form method="post" action="{{ url_for('qc_inspect_save') }}" class="card" style="margin-top:14px" id="q{{ q.id }}">
+  <input type="hidden" name="qid" value="{{ q.id }}">
+  <input type="hidden" name="next" value="{{ url_for('qc_random30', subject=subj, grade=grade, n=n) }}">
+  <input type="hidden" name="has_opts" value="1">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1px solid #eef2f7;padding-bottom:8px">
+    <div style="font-size:15px;font-weight:600">
+      #{{ q.id }}
+      {% if q.pickable %}<span class="badge" style="background:#ecfdf5;color:#166534">在池</span>
+      {% else %}<span class="badge" style="background:#fef2f2;color:#b91c1c">已出池</span>{% endif %}
+      {% if not (q.answer or '').strip() %}<span class="badge" style="background:#f1f5f9;color:#64748b">无答案</span>{% endif %}
+      <span class="muted" style="font-weight:400;font-size:12px">{{ q.grade or '' }} · {{ q.qtype }} · 卷#{{ q.resource_id }}</span>
+      {% for t in it.tags %}<span class="badge" style="background:#fff7ed;color:#c2410c">{{ MANUAL_TAG_MAP.get(t, t) }}</span>{% endfor %}
+    </div>
+    <div class="muted" style="font-size:12px;text-align:right">
+      原卷第 <b>{{ it.pages|join('、') if it.pages else '?' }}</b> 页{% if it.total %} / 共 {{ it.total }} 页{% endif %}
+      {% if it.exact %}<span style="color:#166534">· 已精确定位</span>{% else %}<span style="color:#b45309">· 未定位准，请看缩略图挑页</span>{% endif %}
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1.05fr 1fr;gap:14px;margin-top:10px">
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:4px">题干（图片照原样保留【IMG:文件名】）</div>
+      <div class="q-preview" id="prevStem{{ q.id }}" style="background:#f8fafc;border:1px solid #eef2f7;border-radius:6px;padding:8px 10px;margin-bottom:6px;font-size:14px;line-height:1.75">{{ it.stem_html|safe }}</div>
+      <textarea name="stem" rows="4" style="width:100%;font-size:13px;padding:8px;border:1px solid #dbe3ec;border-radius:6px;font-family:inherit">{{ q.stem or '' }}</textarea>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
+        <button type="button" class="btn sm ghost" onclick="splitOpts({{ q.id }})">题干里的 A–D 拆成选项</button>
+        <button type="button" class="btn sm ghost" onclick="fillOpts({{ q.id }})">从原卷补选项</button>
+        <button type="button" class="btn sm" style="background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8"
+                onclick="reparseOne({{ q.id }})">按原卷重解本题</button>
+        <span id="hint{{ q.id }}" class="muted" style="font-size:11px;align-self:center"></span>
+      </div>
+
+      <div class="muted" style="font-size:12px;margin:8px 0 4px">选项（留空=这题没有选项；A．B．C．D 不要再写进题干）</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        {% for c, lab in [('a','A'),('b','B'),('c','C'),('d','D')] %}
+        <div style="display:flex;align-items:center;gap:4px">
+          <span class="muted" style="font-size:12px;width:14px">{{ lab }}</span>
+          <input name="opt_{{ c }}" value="{{ it.opts[loop.index0] if it.opts|length > loop.index0 else '' }}"
+                 style="flex:1;font-size:13px;padding:5px 8px;border:1px solid #dbe3ec;border-radius:5px">
+        </div>
+        {% endfor %}
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <div>
+          <div class="muted" style="font-size:12px;margin-bottom:4px">答案</div>
+          <div class="q-preview" id="prevAns{{ q.id }}" style="background:#f8fafc;border:1px solid #eef2f7;border-radius:6px;padding:6px 10px;margin-bottom:4px;font-size:13px;line-height:1.7">{{ it.ans_html|safe }}</div>
+          <input name="answer" value="{{ q.answer or '' }}" style="width:100%;font-size:13px;padding:6px 8px;border:1px solid #dbe3ec;border-radius:6px">
+          <div style="display:flex;gap:6px;align-items:center;margin-top:4px">
+            <button type="button" class="btn sm ghost" onclick="findAns({{ q.id }})">去答案卷找答案</button>
+            <span id="ansq{{ q.id }}" class="muted" style="font-size:11px"></span>
+          </div>
+          <div id="ansbox{{ q.id }}"></div>
+        </div>
+        <div>
+          <div class="muted" style="font-size:12px;margin-bottom:4px">题型</div>
+          <select name="qtype" style="width:100%;font-size:13px;padding:6px 8px;border:1px solid #dbe3ec;border-radius:6px">
+            {% for v, cn in [('choice','单选'),('multi','多选'),('fill','填空'),('judge','判断'),('solve','解答')] %}
+            <option value="{{ v }}" {{ 'selected' if q.qtype == v else '' }}>{{ cn }}（{{ v }}）</option>
+            {% endfor %}
+            {% if q.qtype not in ('choice','multi','fill','judge','solve') %}
+            <option value="{{ q.qtype }}" selected>{{ q.qtype }}</option>
+            {% endif %}
+          </select>
+        </div>
+      </div>
+
+      <div class="muted" style="font-size:12px;margin:8px 0 4px">解析</div>
+      <div class="q-preview" id="prevAna{{ q.id }}" style="background:#f8fafc;border:1px solid #eef2f7;border-radius:6px;padding:8px 10px;margin-bottom:6px;font-size:13px;line-height:1.75">{{ it.ana_html|safe }}</div>
+      <textarea name="analysis" rows="4" style="width:100%;font-size:13px;padding:8px;border:1px solid #dbe3ec;border-radius:6px;font-family:inherit">{{ q.analysis or '' }}</textarea>
+      <label style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:13px;white-space:nowrap">
+        <input type="checkbox" name="pickable" value="1" {{ 'checked' if q.pickable else '' }}><span>留在组卷池</span>
+      </label>
+    </div>
+
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:4px">原卷</div>
+      <div style="border:1px solid #e6ebf0;border-radius:6px;overflow:auto;max-height:640px;background:#fafbfc">
+        <img id="big{{ q.id }}" data-rid="{{ q.resource_id }}"
+             src="{{ url_for('qc_review_page', rid=q.resource_id, pno=(it.pages[0] if it.pages else 1)) }}"
+             style="width:100%;display:block" loading="lazy"
+             onerror="this.style.display='none';document.getElementById('miss{{ q.id }}').style.display='block'">
+        <div id="miss{{ q.id }}" style="display:none;padding:30px;text-align:center" class="muted">原卷不在盘上，或这卷转不了 PDF</div>
+        <div id="more{{ q.id }}"></div>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">
+        {% for p in it.pages %}
+          <button type="button" class="btn sm ghost" onclick="showPage({{ q.id }}, {{ p }})">第 {{ p }} 页</button>
+        {% endfor %}
+        {% for p in it.thumbs if p not in it.pages %}
+          <button type="button" class="btn sm ghost" onclick="showPage({{ q.id }}, {{ p }})">{{ p }}</button>
+        {% endfor %}
+        <button type="button" class="btn sm ghost" onclick="relocate({{ q.id }})">重新精确定位</button>
+      </div>
+      <p class="muted" style="font-size:11px;margin:6px 0 0">左栏改完点下面「保存」才落库；只打标签不改内容也能存。</p>
+    </div>
+  </div>
+
+  <div style="border-top:1px dashed #e6ebf0;margin-top:12px;padding-top:10px">
+    <div class="muted" style="font-size:12px;margin-bottom:6px">这题的问题（可多选）</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      {% for t, cn in MANUAL_TAGS %}
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:4px 9px;border:1px solid {{ '#fdba74' if t in it.tags else '#e2e8f0' }};border-radius:14px;cursor:pointer;background:{{ '#fff7ed' if t in it.tags else '#fff' }}">
+        <input type="checkbox" name="tag" value="{{ t }}" {{ 'checked' if t in it.tags else '' }}>{{ cn }}
+      </label>
+      {% endfor %}
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <input name="note" placeholder="备注（可空）" style="flex:1;min-width:220px;font-size:13px;padding:6px 8px;border:1px solid #dbe3ec;border-radius:6px">
+      <button class="btn sm" type="submit" name="act" value="save">保存修正</button>
+      <button class="btn sm ghost" type="submit" name="act" value="tag">只记问题</button>
+      <button class="btn sm ghost" type="submit" name="act" value="skip" style="color:#94a3b8">跳过</button>
+    </div>
+  </div>
+</form>
+{% endfor %}
+
+{% if not items %}
+<div class="card" style="margin-top:14px"><p class="muted">这个条件下没有抽到在池题目，放宽年级或题数再试。</p></div>
+{% endif %}
+
+<script>
+function showPage(qid, p){
+  var img = document.getElementById('big' + qid);
+  if(img){ img.style.display='block'; img.src = '/qc/review/page/' + img.dataset.rid + '/' + p + '.png'; }
+}
+function relocate(qid){
+  var img = document.getElementById('big' + qid);
+  if(!img) return;
+  img.style.opacity = 0.45;
+  fetch('/qc/review/locate?qid=' + qid).then(function(r){ return r.json(); }).then(function(d){
+    img.style.opacity = 1;
+    if(d && d.ok && d.pages && d.pages.length){
+      showPage(qid, d.pages[0]);
+      var more = document.getElementById('more' + qid);
+      if(more){
+        more.innerHTML = '';
+        if(d.pages.length > 1){
+          d.pages.slice(1).forEach(function(p){
+            var i = document.createElement('img');
+            i.src = '/qc/review/page/' + img.dataset.rid + '/' + p + '.png';
+            i.style.cssText = 'width:100%;margin-top:6px;border:1px solid #e3e9f2;border-radius:6px';
+            more.appendChild(i);
+          });
+        }
+      }
+    }
+  }).catch(function(){ img.style.opacity = 1; });
+}
+function splitOpts(qid){
+  var f = document.getElementById('q' + qid);
+  var ta = f.querySelector('textarea[name=stem]');
+  var t = ta.value || '';
+  var m = t.match(/(?:^|\n)\s*A\s*[.．、]\s*([^\n]*)\n\s*B\s*[.．、]\s*([^\n]*)\n\s*C\s*[.．、]\s*([^\n]*)\n\s*D\s*[.．、]\s*([^\n]+)/);
+  var hint = document.getElementById('hint' + qid);
+  if(!m){ hint.textContent = '没找到 A/B/C/D 四段，手动拆吧'; return; }
+  var head = t.slice(0, m.index).replace(/\s+$/,'');
+  ta.value = head;
+  ['a','b','c','d'].forEach(function(k, i){
+    var el = f.querySelector('input[name=opt_' + k + ']');
+    if(el) el.value = m[i+1].trim();
+  });
+  hint.textContent = head ? '已拆出 4 个选项，确认后点「保存修正」'
+                          : '这题题干本来就只有选项（原题干丢了），照右边原卷补上';
+}
+function fillOpts(qid){
+  var f = document.getElementById('q' + qid);
+  var hint = document.getElementById('hint' + qid);
+  hint.textContent = '正在读原卷…';
+  fetch('/qc/inspect/opts?qid=' + qid).then(function(r){ return r.json(); }).then(function(d){
+    if(d && d.ok && d.options && d.options.length >= 2){
+      ['a','b','c','d'].forEach(function(k, i){
+        var el = f.querySelector('input[name=opt_' + k + ']');
+        if(el && d.options[i] !== undefined) el.value = d.options[i];
+      });
+      hint.textContent = '已从原卷第 ' + (d.page || '?') + ' 页取回 ' + d.options.length + ' 个选项，确认后保存';
+    }else{
+      hint.textContent = (d && d.why) ? ('取不到：' + d.why) : '取不到，选项多半是图';
+    }
+  }).catch(function(){ hint.textContent = '读取失败'; });
+}
+
+function findAns(qid){
+  var hint = document.getElementById('ansq' + qid);
+  var box = document.getElementById('ansbox' + qid);
+  hint.style.color = '#64748b';
+  hint.textContent = '正在找同源答案卷…';
+  box.innerHTML = '';
+  fetch('/qc/inspect/keysheets?qid=' + qid).then(function(r){ return r.json(); }).then(function(d){
+    if(!(d && d.ok)){ hint.style.color = '#b91c1c'; hint.textContent = (d && d.why) ? d.why : '没找到'; return; }
+    hint.style.color = '#166534';
+    hint.textContent = '找到 ' + d.list.length + ' 份，点一份取答案：';
+    d.list.forEach(function(s){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn sm ghost';
+      b.style.cssText = 'display:block;text-align:left;margin-top:4px;max-width:100%;white-space:normal;font-size:11px';
+      b.textContent = '用这份：' + s.name.slice(0, 40);
+      b.title = s.why;
+      b.onclick = function(){ takeAns(qid, s.rid, s.name); };
+      box.appendChild(b);
+    });
+  }).catch(function(){ hint.style.color = '#b91c1c'; hint.textContent = '查找失败'; });
+}
+
+function takeAns(qid, srid, sname){
+  var f = document.getElementById('q' + qid);
+  var hint = document.getElementById('ansq' + qid);
+  hint.style.color = '#64748b';
+  hint.textContent = '从「' + sname.slice(0, 16) + '」取答案…';
+  fetch('/qc/inspect/findans?qid=' + qid + '&sheet=' + srid).then(function(r){ return r.json(); }).then(function(d){
+    if(!(d && d.ok)){ hint.style.color = '#b91c1c'; hint.textContent = '没取到：' + ((d && d.why) || '?'); return; }
+    var el = f.querySelector('input[name=answer]');
+    if(el) el.value = d.answer;
+    hint.style.color = '#166534';
+    hint.textContent = '已填「' + d.answer + '」（' + d.how + '），核对后点保存';
+  }).catch(function(){ hint.style.color = '#b91c1c'; hint.textContent = '取答案失败'; });
+}
+
+function reparseOne(qid){
+  var f = document.getElementById('q' + qid);
+  var hint = document.getElementById('hint' + qid);
+  hint.style.color = '#64748b';
+  hint.textContent = '正在按原卷重解…';
+  fetch('/qc/inspect/reparse?qid=' + qid).then(function(r){ return r.json(); }).then(function(d){
+    if(!(d && d.ok)){ hint.style.color = '#b91c1c'; hint.textContent = (d && d.why) ? ('重解失败：' + d.why) : '重解失败'; return; }
+    var filled = [];
+    var ta = f.querySelector('textarea[name=stem]');
+    if(d.stem && ta && d.stem !== ta.value){ ta.value = d.stem; filled.push('题干'); }
+    (d.options || []).forEach(function(o, i){
+      if(i > 3 || !o) return;
+      var el = f.querySelector('input[name=opt_' + 'abcd'[i] + ']');
+      if(el && o !== el.value){ el.value = o; filled.push('选项' + 'ABCD'[i]); }
+    });
+    var anaEl = f.querySelector('textarea[name=analysis]');
+    if(d.analysis && anaEl && d.analysis !== anaEl.value){ anaEl.value = d.analysis; filled.push('解析'); }
+    var ansEl = f.querySelector('input[name=answer]');
+    if(d.answer && ansEl && d.answer !== ansEl.value){ ansEl.value = d.answer; filled.push('答案'); }
+    var tyEl = f.querySelector('select[name=qtype]');
+    if(d.qtype && tyEl && tyEl.value !== d.qtype){
+      for(var i=0;i<tyEl.options.length;i++){ if(tyEl.options[i].value===d.qtype){ tyEl.selectedIndex=i; filled.push('题型'); break; } }
+    }
+    // 被重解结果覆盖的字段标绿框；保留项不高亮
+    var ch = d.changes || {};
+    function mark(el, on){ if(el) el.style.borderColor = on ? '#16a34a' : ''; }
+    mark(ta, ch.stem && ch.stem.act === 'new');
+    mark(ansEl, ch.answer && ch.answer.act === 'new');
+    mark(anaEl, ch.analysis && ch.analysis.act === 'new');
+    (ch.options && ch.options.used_new || []).forEach(function(L){
+      var el = f.querySelector('input[name=opt_' + 'abcd'['ABCD'.indexOf(L)]]');
+      mark(el, true);
+    });
+    function setPrev(pid, html){ var el = document.getElementById(pid); if(el) el.innerHTML = html || ''; }
+    setPrev('prevStem' + qid, d.stem_html);
+    setPrev('prevAns' + qid, d.answer_html);
+    setPrev('prevAna' + qid, d.analysis_html);
+    if(!filled.length){
+      hint.style.color = '#166534';
+      hint.textContent = '重解结果和库里一致（对得上 ' + d.score + '），不用改';
+      return;
+    }
+    var cmp = [];
+    if(ch.analysis) cmp.push('解析 ' + ch.analysis.old + '→' + ch.analysis.new + ' 字（相似度 ' + ch.analysis.sim + '）');
+    if(ch.answer)   cmp.push('答案 ' + ch.answer.old + '→' + ch.answer.new + ' 字（相似度 ' + ch.answer.sim + '）');
+    hint.style.color = '#166534';
+    hint.textContent = '已重解并填进 ' + filled.join('、') + '（对得上 ' + d.score + '）'
+      + (cmp.length ? '；' + cmp.join('，') : '') + (d.note ? '；' + d.note : '') + '，核对后点「保存修正」才落库';
+  }).catch(function(){ hint.style.color = '#b91c1c'; hint.textContent = '重解出错'; });
+}
+</script>
+{% endblock %}

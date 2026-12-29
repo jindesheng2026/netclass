@@ -1,0 +1,32 @@
+import sys, sqlite3, json
+sys.path.insert(0, r"E:\jin\netclass"); sys.stdout.reconfigure(encoding="utf-8")
+c = sqlite3.connect(r"data\app.db")
+c.execute("update users set approved=0, approved_at=null, disabled=0, disabled_at=null where username='tmp_chk_one'"); c.commit()
+uid = c.execute("select id from users where username='tmp_chk_one'").fetchone()[0]
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(); pg = b.new_page(viewport={"width":1400,"height":900})
+    errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto("http://127.0.0.1:8000/login")
+    pg.fill("input[name=username]","web_t"); pg.fill("input[name=password]","zhycsz59"); pg.click("button[type=submit]")
+    pg.wait_for_load_state(); pg.goto("http://127.0.0.1:8000/teacher/users")
+    row = pg.locator(f"tr[data-uid='{uid}']")
+    print("初始行:", row.inner_text().replace("\n"," ")[:70])
+    print("顶部待确认:", pg.inner_text("#waitn"))
+    row.locator("button", has_text="开通").click(); pg.wait_for_timeout(1200)
+    print("点开通后 URL:", pg.url)
+    print("行状态:", row.locator("td.st").inner_text(), "| 按钮:", row.locator("td.ops").inner_text().replace("\n"," "))
+    print("toast:", pg.inner_text("#toast"), "| 顶部待确认:", pg.inner_text("#waitn"))
+    print("db approved:", sqlite3.connect(r"data\app.db").execute("select approved from users where id=?", (uid,)).fetchone())
+    # 停用（要过原生 confirm）
+    pg.once("dialog", lambda d: d.accept())
+    row.locator("button", has_text="停用").click(); pg.wait_for_timeout(1200)
+    print("停用后:", row.locator("td.st").inner_text(), "| 按钮:", row.locator("td.ops").inner_text().replace("\n"," "))
+    print("db disabled:", sqlite3.connect(r"data\app.db").execute("select disabled from users where id=?", (uid,)).fetchone())
+    row.locator("button", has_text="恢复").click(); pg.wait_for_timeout(1200)
+    print("恢复后:", row.locator("td.st").inner_text(), "| 按钮:", row.locator("td.ops").inner_text().replace("\n"," "))
+    row.locator("button", has_text="收回").click(); pg.wait_for_timeout(1200)
+    print("收回后:", row.locator("td.st").inner_text(), "| 顶部待确认:", pg.inner_text("#waitn"))
+    pg.screenshot(path=r"data\export\_users_ajax.png")
+    print("JS 错误:", errs)
+    b.close()

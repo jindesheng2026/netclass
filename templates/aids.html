@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}学习资料 · 教辅与讲义 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="tabs" style="max-width:460px">
+  <a class="tab" href="{{ url_for('library') }}">试卷与资料</a>
+  <a class="tab on" href="{{ url_for('library', tab='aids') }}">教辅 · 讲义（{{ '{:,}'.format(aid_total or 0) }}）</a>
+</div>
+
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="font-size:22px">教辅与讲义</h1>
+    <p class="muted">整本教辅、成套讲义在这里单独列出，不进试卷列表、不参与组卷判分。</p>
+  </div>
+  <div class="muted">共 {{ '{:,}'.format(total) }} 份 · 第 {{ page }}/{{ pages }} 页</div>
+</div>
+
+<div class="grid g2" style="margin-top:14px">
+  <div class="card">
+    <div class="muted">教辅整书 + 讲义 合计</div>
+    <div style="font-size:26px;font-weight:600;margin-top:6px">{{ '{:,}'.format(tot.n or 0) }} 份</div>
+    <div class="muted" style="margin-top:4px">已识别题目 {{ '{:,}'.format(tot.q or 0) }} 道</div>
+  </div>
+  <div class="card">
+    <div class="muted">按学段拆分</div>
+    <table class="tbl" style="margin-top:8px">
+      <tr><th>学段</th><th>类型</th><th>份数</th><th>题数</th></tr>
+      {% for r in stat %}
+      <tr><td>{{ r.stage or '未标注' }}</td><td>{{ r.category }}</td>
+          <td>{{ r.n }}</td><td>{{ '{:,}'.format(r.q or 0) }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<form class="filterbar" method="get" action="{{ url_for('library') }}" style="margin-top:16px">
+  <input type="hidden" name="tab" value="aids">
+  <select name="stage">
+    <option value="">全学段</option>
+    {% for s in stages %}<option value="{{ s }}" {{ 'selected' if stage==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="subject">
+    <option value="">全科目</option>
+    {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if subject==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="category">
+    <option value="">教辅 + 讲义</option>
+    {% for c in aid_categories %}<option value="{{ c }}" {{ 'selected' if category==c }}>只看{{ c }}</option>{% endfor %}
+  </select>
+  <input type="text" name="q" value="{{ kw }}" placeholder="搜索：书名 / 章节 / 文件名">
+  <button class="btn primary" type="submit">筛选</button>
+  <a class="btn ghost" href="{{ url_for('library', tab='aids') }}">重置</a>
+  <a class="btn ghost" href="{{ url_for('aids_csv') }}">导出 CSV</a>
+</form>
+
+<table class="tbl" style="margin-top:16px">
+  <tr>
+    <th style="width:46%">名称</th><th>学段</th><th>年级</th><th>学科</th>
+    <th>类型</th><th>题数</th><th>答案</th><th>状态</th><th></th>
+  </tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.name[:78] }}</td>
+    <td>{{ r.stage or '—' }}</td>
+    <td>{{ r.grade or '—' }}</td>
+    <td>{{ r.subject or '—' }}</td>
+    <td><span class="badge {{ 'blue' if r.category=='讲义' else 'gray' }}">{{ r.category }}</span></td>
+    <td>{{ r.question_count or 0 }}</td>
+    <td>{{ r.answer_count or 0 }}</td>
+    <td>
+      {% if r.parse_status=='failed' %}<span class="badge red">解析失败</span>
+      {% elif r.parse_status=='scanned' %}<span class="badge orange">扫描版</span>
+      {% elif r.parse_status=='notpaper' %}<span class="badge" style="background:#f1f5f9;color:#64748b">非试卷</span>
+      {% elif r.question_count %}<span class="badge green">已解析</span>
+      {% else %}<span class="badge gray">未解析</span>{% endif %}
+    </td>
+    <td style="white-space:nowrap">
+      <a class="btn sm" href="{{ url_for('paper', rid=r.id) }}">查看</a>
+      <a class="btn sm ghost" href="{{ url_for('download', rid=r.id) }}">下载</a>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9" class="muted">没有匹配的教辅或讲义。</td></tr>
+  {% endfor %}
+</table>
+
+<div class="pager">
+  {% if page>1 %}<a href="{{ url_for('library', tab='aids', stage=stage, subject=subject, category=category, q=kw, page=page-1) }}">上一页</a>{% endif %}
+  <span class="cur">{{ page }}</span>
+  <span>/ {{ pages }}</span>
+  {% if page<pages %}<a href="{{ url_for('library', tab='aids', stage=stage, subject=subject, category=category, q=kw, page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% endblock %}

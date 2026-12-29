@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% block title %}知识点地图 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card" style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
+  <div>
+    <h1 style="font-size:22px">知识点地图</h1>
+    <p class="muted" style="margin:4px 0 0">按章节知识点看自己的掌握度：绿色已掌握、黄色需巩固、红色薄弱。点「练 10 题」直接针对这个知识点出卷。</p>
+  </div>
+  <form method="get" action="{{ url_for('topics') }}" style="display:flex;gap:8px;align-items:end">
+    <label>年级
+      <select name="grade">
+        {% for g in grades %}<option {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>科目
+      <select name="subject">
+        {% for s in subjects %}<option {{ 'selected' if s==subject }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>知识点
+      <input type="search" name="kw" value="{{ kw }}" placeholder="如 函数 / 三角形" style="min-width:150px">
+    </label>
+    <button class="btn" type="submit">查找</button>
+    {% if kw %}<a class="btn ghost" href="{{ url_for('topics', grade=grade, subject=subject) }}">清除</a>{% endif %}
+  </form>
+</div>
+{% if kw %}<p class="muted" style="margin:10px 0 0">「{{ kw }}」匹配 {{ cards|length }} 个知识点。可点「练 10 题」针对性训练。</p>{% endif %}
+
+{% if u.role=='student' and weak %}
+<div class="card" style="margin-top:14px;border-color:#f3c9c5;background:#fffaf9">
+  <div class="section-title" style="margin-top:0"><h2>先补这几个（正确率低于 60%）</h2></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for t in weak %}
+    <form method="post" action="{{ url_for('start_drill') }}" style="margin:0">
+      <input type="hidden" name="grade" value="{{ grade }}">
+      <input type="hidden" name="subject" value="{{ subject }}">
+      <input type="hidden" name="topic" value="{{ t.tag }}">
+      <input type="hidden" name="count" value="10">
+      <button class="btn sm" type="submit">{{ t.tag }} · 正确率 {{ t.rate }}% · 练10题</button>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="grid g3" style="margin-top:14px">
+  {% for c in cards %}
+  <div class="card kp-card" style="padding:14px" role="button" tabindex="0"
+       aria-label="针对知识点 {{ c.tag }} 练 10 题"
+       onclick="kpGo(this)"
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();kpGo(this)}">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+      <b style="font-size:15px">{{ c.tag }}</b>
+      <span class="muted" style="font-size:12px">题库 {{ c.n }} 题</span>
+    </div>
+    {% if c.rate is none %}
+    <div class="bar" style="margin:8px 0 4px"><div class="fill" style="width:0%"></div></div>
+    <p class="muted" style="font-size:12px">还没练过{% if c.mine %}（做过 {{ c.mine }} 题未计入）{% endif %}</p>
+    {% else %}
+    <div class="bar" style="margin:8px 0 4px">
+      <div class="fill {{ 'bad' if c.rate<60 else ('warn' if c.rate<85 else '') }}" style="width:{{ c.rate }}%"></div>
+    </div>
+    <p class="muted" style="font-size:12px">
+      我的正确率 <b style="color:{{ '#b3261e' if c.rate<60 else ('#b26b00' if c.rate<85 else '#1b6b3a') }}">{{ c.rate }}%</b>
+      {% if c.mine %}（做过 {{ c.mine }} 题）{% endif %}
+    </p>
+    {% endif %}
+    <form method="post" action="{{ url_for('start_drill') }}" data-kp-form style="margin-top:6px">
+      <input type="hidden" name="grade" value="{{ grade }}">
+      <input type="hidden" name="subject" value="{{ subject }}">
+      <input type="hidden" name="topic" value="{{ c.tag }}">
+      <input type="hidden" name="count" value="10">
+      <button class="btn sm block" type="submit" onclick="event.stopPropagation()">练 10 题</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="card empty">这个年级科目还没有知识点数据，先去资料库做几套卷子。</div>
+  {% endfor %}
+</div>
+<script>
+/* 整张知识点卡片可点：避免只盯着「练 10 题」小按钮时点标题没反应。
+   requestSubmit 会带上表单里的 csrf_token，等价于点提交按钮。 */
+function kpGo(card){
+  var f = card.querySelector('form[data-kp-form]');
+  if(!f) return;
+  if(f.requestSubmit) f.requestSubmit(); else f.submit();
+}
+</script>
+{% endblock %}

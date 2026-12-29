@@ -1,0 +1,360 @@
+{% extends 'base.html' %}
+{% block title %}智能组卷 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:22px">智能组卷</h1>
+  <p class="muted">按中考卷的题型结构从题库抽题：先出整卷，逐题看、逐题换，确认无误再开考。抽题只用「有答案、选项正常、题干不缺条件」的题。</p>
+
+  {% if drafts %}
+  <div id="draft-box" style="margin-top:14px;padding:10px 12px;background:#f7f9ff;border:1px solid #e3e9f7;border-radius:8px">
+    <div class="muted" style="margin-bottom:6px">还有 <span id="draft-n">{{ drafts|length }}</span> 张没确认的草稿卷（点「继续」接着看，确认后才开考）：</div>
+    {% for d in drafts %}
+    <div data-draft-row style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0">
+      <span style="font-weight:600">{{ d.title or '未命名' }}</span>
+      <span class="muted">{{ d.grade }} {{ d.subject }} · {{ d.n }} 题 · {{ d.created_at[:16] }}</span>
+      <a class="btn sm primary" href="{{ url_for('practice_draft', did=d.id) }}">继续</a>
+      <form method="post" action="{{ url_for('practice_del', did=d.id) }}" style="margin:0"
+            data-confirm="放弃这张草稿卷？" data-ajax="1">
+        <button class="btn sm ghost" type="submit">放弃</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if tpls %}
+  <div style="margin-top:12px;padding:10px 12px;background:#f8fbf8;border:1px solid #e2eee4;border-radius:8px">
+    <div class="muted" style="margin-bottom:6px">我的卷型（点一下带出题量、配比、星级，不用每次重设）：</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      {% for t in tpls %}
+      <span style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #d6e6da;
+                   border-radius:16px;padding:4px 6px 4px 12px;font-size:13px">
+        <a href="{{ url_for('practice_build', tpl=t.id) }}"
+           style="color:#1b5e34;text-decoration:none">{{ t.name }}</a>
+        <form method="post" action="{{ url_for('practice_tpl_del', tid=t.id) }}" style="margin:0"
+              data-confirm="删掉卷型「{{ t.name }}」？">
+          <button type="submit" title="删除"
+                  style="border:0;background:transparent;color:#9ca3af;cursor:pointer;font-size:14px;line-height:1;padding:0 4px">×</button>
+        </form>
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('practice_build') }}" class="form-grid" style="max-width:780px;margin-top:14px">
+    <div class="row2">
+      <label>年级
+        <select name="grade" id="gradeSel">
+          {% for g in ['初中', '高中', '小学'] %}
+          <option value="{{ g }}" {{ 'selected' if g==grade }}>{{ g }}（全学段合并抽题）</option>
+          {% endfor %}
+          {% for g in grades %}<option value="{{ g }}" {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>科目
+        <select name="subject" id="subjectSel">
+          {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if s==subject }}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div class="row2">
+      <label>教材版本
+        <select name="edition" id="editionSel">
+          <option value="">不限版本</option>
+          {% for ed in editions %}<option value="{{ ed }}" {{ 'selected' if loop.first }}>{{ ed }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>册次（上/下学期）
+        <select name="term" id="termSel">
+          <option value="">不限册次</option>
+          <option value="上">上册（上学期）</option>
+          <option value="下">下册（下学期）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row2">
+      <label>范围（综合/单元/期中/期末）
+        <select name="ptype" id="ptypeSel">
+          {% for code, label in paper_types %}
+          <option value="{{ code }}" {{ 'selected' if code=='whole' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label id="unitLabel" style="display:none">单元（按教材章节）
+        <select name="unit" id="unitSel"></select>
+      </label>
+    </div>
+
+    <p class="hint" id="unitHint" style="display:none">
+      单元名按所选教材版本的章节目录显示；该章题库标注不全时自动放宽，结果页会写明补了几道。
+    </p>
+
+    <div class="row2">
+      <label>卷子名称（可留空）
+        <input name="title" placeholder="例：{{ grade }}{{ subject }} 中考结构模拟卷 ①">
+      </label>
+      <label>卷面标签（旧：按文件名猜的整卷难度，只在没算题级难度时兜底）
+        <select name="difficulty">
+          <option value="">不限</option>
+          <option value="易">偏基础</option>
+          <option value="中">中等</option>
+          <option value="难">偏拔高</option>
+        </select>
+      </label>
+    </div>
+
+    {% if star_ok %}
+    <div class="starwrap">
+      <div class="starlb">题级难度<span class="muted">按题目本身算（分值、设问数、图形、学科题型），可多选；不选＝不限</span></div>
+      <div class="starrow">
+        {% for s in [1,2,3,4,5] %}
+        <label class="chip"><input type="checkbox" name="stars" value="{{ s }}" {{ 'checked' if s in stars }}> {{ star_names[s] }}</label>
+        {% endfor %}
+        <label class="chip fin"><input type="checkbox" name="only_final" value="1" {{ 'checked' if final_only }}> ★ 只出压轴题</label>
+      </div>
+      <div class="starrow" style="margin-top:9px;align-items:center">
+        <span style="font-size:13px;color:#475569;font-weight:600">难度配比</span>
+        <label class="chip"><input type="radio" name="mix" value="" {{ 'checked' if not mix }}> 不限</label>
+        <label class="chip"><input type="radio" name="mix" value="721" {{ 'checked' if mix=='721' }}> 7 : 2 : 1 · 标准</label>
+        <label class="chip"><input type="radio" name="mix" value="532" {{ 'checked' if mix=='532' }}> 5 : 3 : 2 · 偏难</label>
+        <label class="chip"><input type="radio" name="mix" value="343" {{ 'checked' if mix=='343' }}> 3 : 4 : 3 · 拔高</label>
+        <label class="chip"><input type="radio" name="mix" value="820" {{ 'checked' if mix=='820' }}> 8 : 2 : 0 · 基础</label>
+      </div>
+      <div class="muted" style="font-size:12.5px;margin-top:6px">
+        配比＝易 : 中 : 难（易＝一二星，中＝三星，难＝四五星），只对 3 题以上的题型生效——模板卷的解答题每类就 1 道，硬拆会把压轴拆没，所以那几段照旧不限难度。
+        配比和上面的星级勾选互斥：选了配比就按配比自动分档。
+      </div>
+      <div class="muted" style="font-size:12.5px;margin-top:6px">
+        题库里一星 20%、二星 25%、三星 30%、四星 17%、五星 8%，压轴共 3.8 万道（每份卷内难度排前 1/6 且有答案的为主）。
+        挑不够时会先放开星级再补，结果页会写明。
+      </div>
+    </div>
+    {% else %}
+    <div class="starwrap">
+      <div class="starlb">题级难度<span class="muted">只对数理化计星</span></div>
+      <div class="muted" style="font-size:13px;margin-top:4px;line-height:1.6">
+        {{ subject }}的题不打星级——这类阅读/简答/作文题的难度主要由答案长短、设问个数决定，同一份卷里算出来的高低往往跟老师的感觉对不上，硬打星反而误导。
+        组卷照常按题型、考点、册次抽题，题量自己填，不出星级筛选和难度配比。
+      </div>
+    </div>
+    {% endif %}
+
+    {% if spec %}
+    <div class="row2">
+      <label>出题结构
+        <select name="layout" id="layoutSel">
+          <option value="exam" {{ 'selected' if layout=='exam' }}>{{ spec.name }}（{{ spec.n }} 题 · {{ '%g'|format(spec.total) }} 分）</option>
+          <option value="free" {{ 'selected' if layout=='free' }}>自由配题（各题型数量自己填）</option>
+        </select>
+      </label>
+      <label>这套卷的题量与分值
+        <span class="muted" style="display:block;padding-top:6px;line-height:1.55">{{ spec.note }}　<span style="color:#2563eb">下面的题量可以直接改</span>。</span>
+      </label>
+    </div>
+    {% else %}
+    <input type="hidden" name="layout" value="free">
+    <p class="hint">这个年级/科目还没有核对过的真卷结构（目前收了初中数学、化学、物理的深圳中考卷型），题型数量按下面自己填。</p>
+    {% endif %}
+
+    <div class="row2">
+      <label><span class="qhd" data-k="choice">选择题</span>
+        <input type="number" name="choice" min="0" max="20" value="{{ quota.choice }}" class="qnum">
+      </label>
+      <label><span class="qhd" data-k="fill">填空题</span>
+        <input type="number" name="fill" min="0" max="20" value="{{ quota.fill }}" class="qnum">
+      </label>
+    </div>
+    <div class="row2">
+      <label><span class="qhd" data-k="calc">计算题</span>
+        <input type="number" name="calc" min="0" max="20" value="{{ quota.calc }}" class="qnum">
+      </label>
+      <label><span class="qhd" data-k="solve">解答题</span>
+        <input type="number" name="solve" min="0" max="20" value="{{ quota.solve }}" class="qnum">
+      </label>
+    </div>
+
+    <p class="hint" id="sumHint">{% if layout == 'exam' and spec %}按 {{ spec.name }}：共 {{ spec.n }} 题，满分 {{ '%g'|format(spec.total) }} 分{% else %}{% set qn = (quota.get('choice', 0) or 0) + (quota.get('fill', 0) or 0) + (quota.get('calc', 0) or 0) + (quota.get('solve', 0) or 0) %}{% set qsum = (quota.get('choice', 0) or 0) * score_map['choice'] + (quota.get('fill', 0) or 0) * score_map['fill'] + (quota.get('calc', 0) or 0) * score_map['calc'] + (quota.get('solve', 0) or 0) * score_map['solve'] %}共 {{ qn }} 题，满分 {{ '%g'|format(qsum) }} 分{% endif %}（生成后可在预览页逐题替换，确认才开考）。</p>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn primary" type="submit">生成整卷，去预览</button>
+      <a class="btn ghost" href="{{ url_for('practice_build') }}?grade={{ grade }}&subject={{ subject }}">恢复默认结构</a>
+      <span style="flex:1"></span>
+      <input name="tpl_name" placeholder="卷型名称（可留空）" maxlength="40"
+             style="width:170px;padding:7px 10px;border:1px solid #d8dfef;border-radius:6px;font-size:13px">
+      <button class="btn ghost" type="submit" formaction="{{ url_for('practice_tpl_save') }}"
+              formmethod="post" title="只保存题量/配比/星级，不生成卷子">存成我的卷型</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const SCORE = {choice: {{ score_map['choice'] }}, fill: {{ score_map['fill'] }}, calc: {{ score_map['calc'] }}, solve: {{ score_map['solve'] }}};
+const KSCORE = {{ kind_score|tojson }};
+const SPEC = {{ spec|tojson }};
+const KIND_CN = {choice: '选择题', fill: '填空题', calc: '计算题', solve: '解答题'};
+const layoutSel = document.getElementById('layoutSel');
+
+function isExam(){ return !!(SPEC && layoutSel && layoutSel.value === 'exam'); }
+
+function headText(){
+  document.querySelectorAll('.qhd').forEach(el => {
+    const k = el.dataset.k;
+    if (isExam()){
+      const secs = (SPEC.sections || []).filter(s => s.kind === k);
+      const defn = secs.reduce((a, s) => a + s.n, 0);
+      const input = document.querySelector(`.qnum[name="${k}"]`);
+      const cur = input ? Math.max(0, parseInt(input.value || '0', 10) || 0) : 0;
+      if (cur !== defn){
+        el.textContent = `${KIND_CN[k]}（自定义 ${cur} 题 × ${KSCORE[k] || SCORE[k]} 分）`;
+        return;
+      }
+      if (!secs.length){ el.textContent = `${KIND_CN[k]}（本卷不出）`; return; }
+      const n = secs.reduce((a, s) => a + s.n, 0);
+      const sum = Math.round(secs.reduce((a, s) => a + s.sum, 0) * 10) / 10;
+      const sub = secs.filter(s => s.sub).map(s => `${s.sub}${s.n}题${s.sum}分`).join('、');
+      el.textContent = `${KIND_CN[k]}（${n} 题，共 ${sum} 分${sub ? '：' + sub : ''}）`;
+    } else {
+      el.textContent = `${KIND_CN[k]}（每题 ${SCORE[k]} 分）`;
+    }
+  });
+}
+
+let INIT_QTY = {{ quota|tojson }};   // 服务端带入的题量（我的卷型），首次不要被模板默认值盖掉
+let firstPaint = true;
+
+function applySpec(){
+  // 卷型只提供默认题量，输入框始终可以改（D193）；切到「自由配题」时保留现有数字
+  document.querySelectorAll('.qnum').forEach(el => {
+    if (isExam()){
+      el.value = firstPaint ? (INIT_QTY[el.name] || 0) : ((SPEC.quota && SPEC.quota[el.name]) || 0);
+    }
+    el.readOnly = false;
+    el.style.background = '';
+  });
+  firstPaint = false;
+}
+
+function recalc(){
+  headText();
+  const hint = document.getElementById('sumHint');
+  if (isExam()){
+    const cur = {};
+    document.querySelectorAll('.qnum').forEach(el => {
+      cur[el.name] = Math.max(0, parseInt(el.value || '0', 10) || 0);
+    });
+    const def = SPEC.quota || {};
+    const custom = Object.keys(cur).some(k => (cur[k] || 0) !== (def[k] || 0));
+    if (!custom){
+      hint.textContent = `按 ${SPEC.name}：${SPEC.sections.map(s => (s.sub || KIND_CN[s.kind].replace('题', '')) + s.n).join('＋')}＝${SPEC.n} 题，满分 ${SPEC.total} 分`
+        + (SPEC.minutes ? `，${SPEC.minutes} 分钟` : '')
+        + '（生成后可在预览页逐题换题、逐题改分，确认才开考）。';
+    } else {
+      let n = 0, s = 0;
+      Object.keys(cur).forEach(k => { n += cur[k]; s += cur[k] * (KSCORE[k] || SCORE[k] || 5); });
+      hint.textContent = `已自定义题量：${n} 题，按 ${SPEC.name} 每题标准分计约 ${Math.round(s * 10) / 10} 分`
+        + '（生成后可在预览页逐题改分）。';
+    }
+    return;
+  }
+  let n = 0, s = 0;
+  document.querySelectorAll('.qnum').forEach(el => {
+    const v = Math.max(0, parseInt(el.value || '0', 10) || 0);
+    n += v; s += v * SCORE[el.name];
+  });
+  hint.textContent = `共 ${n} 题，满分 ${Math.round(s * 10) / 10} 分（生成后可在预览页逐题替换，确认才开考）。`;
+}
+
+document.querySelectorAll('.qnum').forEach(el => el.addEventListener('input', recalc));
+if (layoutSel) layoutSel.addEventListener('change', () => { applySpec(); recalc(); });
+applySpec();
+recalc();
+
+// 卷型联动：只有「单元卷」才显示单元选择
+const ptypeSel = document.getElementById('ptypeSel');
+const unitLabel = document.getElementById('unitLabel');
+const unitHint = document.getElementById('unitHint');
+const editionSel = document.getElementById('editionSel');
+const unitSel = document.getElementById('unitSel');
+
+// 各版本各册次的教材章节（章号 → 章名），后端按当前年级/科目生成
+const UNIT_MAP = {{ unit_map|tojson }};
+const ANY_UNITS = {{ any_units|tojson }};
+const termSel = document.getElementById('termSel');
+
+function fillUnits(){
+  const ed = editionSel.value;
+  const tm = termSel.value || '';
+  const byTerm = (ed && UNIT_MAP[ed]) ? UNIT_MAP[ed] : ANY_UNITS;
+  const list = (byTerm && byTerm[tm]) || [];
+  if (!list.length) {
+    unitSel.innerHTML = '<option value="1">第 1 章（该版本章节未收录）</option>';
+    return;
+  }
+  unitSel.innerHTML = list.map(u => {
+    const kind = u.kind === '单元' ? '单元' : '章';
+    const nm = u.name ? `　${u.name}` : '';
+    return `<option value="${u.ch}">第 ${u.ch} ${kind}${nm}</option>`;
+  }).join('');
+}
+
+function syncUnit(){
+  const on = (ptypeSel.value === 'unit');
+  unitLabel.style.display = on ? '' : 'none';
+  unitHint.style.display = on ? '' : 'none';
+  if (on) fillUnits();
+}
+ptypeSel.addEventListener('change', syncUnit);
+editionSel.addEventListener('change', () => { if (ptypeSel.value === 'unit') fillUnits(); });
+termSel.addEventListener('change', () => { if (ptypeSel.value === 'unit') fillUnits(); });
+syncUnit();
+
+// 年级/科目一改就按新组合重新取卷型（深圳中考结构是按年级+科目查的），不刷新会一直停在上一次的模板上
+const gSel = document.getElementById('gradeSel');
+const sSel = document.getElementById('subjectSel');
+function reloadSpec(){
+  const p = new URLSearchParams();
+  p.set('grade', gSel.value);
+  p.set('subject', sSel.value);
+  const tm = termSel.value; if (tm) p.set('term', tm);
+  const pt = ptypeSel.value; if (pt && pt !== 'whole') p.set('ptype', pt);
+  location.href = "{{ url_for('practice_build') }}?" + p.toString();
+}
+gSel.addEventListener('change', reloadSpec);
+sSel.addEventListener('change', reloadSpec);
+// 难度配比与星级勾选互斥：配比是自动分档，手工星级是精确指定，两个同时提交会互相打架
+document.querySelectorAll('input[name=mix]').forEach(el => {
+  el.addEventListener('change', () => {
+    if (el.value) {
+      document.querySelectorAll('input[name=stars]').forEach(c => { c.checked = false; });
+      const fb = document.querySelector('input[name=only_final]');
+      if (fb) fb.checked = false;
+    }
+  });
+});
+document.querySelectorAll('input[name=stars], input[name=only_final]').forEach(el => {
+  el.addEventListener('change', () => {
+    const fb = document.querySelector('input[name=only_final]');
+    const on = [...document.querySelectorAll('input[name=stars]')].some(c => c.checked)
+               || (fb && fb.checked);
+    const any = document.querySelector('input[name=mix][value=""]');
+    if (on && any) any.checked = true;
+  });
+});
+</script>
+<style>
+.starwrap{margin:14px 0 4px;padding:12px 14px;background:#fbfcff;border:1px solid #e6ebf7;border-radius:8px}
+.starlb{font-weight:600;font-size:14px;margin-bottom:8px}
+.starlb .muted{font-weight:400;margin-left:8px;font-size:12.5px}
+.starrow{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid #d8dfef;
+      border-radius:16px;background:#fff;font-size:13.5px;cursor:pointer;user-select:none}
+.chip:hover{border-color:#9db4e6;background:#f5f8ff}
+.chip input{margin:0;width:13px;height:13px;cursor:pointer}
+.chip:has(input:checked){border-color:#2563eb;background:#eef4ff;color:#1d4ed8;font-weight:600}
+.chip.fin:has(input:checked){border-color:#d97706;background:#fff7ed;color:#b45309}
+</style>
+{% endblock %}

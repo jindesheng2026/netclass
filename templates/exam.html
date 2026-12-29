@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}{{ e.title }} · 在线考试{% endblock %}
+{% block mainclass %}page{% endblock %}
+{% block body %}
+<div class="exam-head">
+  <div class="h-main">
+    <div class="t">{{ e.title[:46] }}</div>
+    <div class="muted">{{ e.grade }} {{ e.subject }} ｜ {{ qs|length }} 题 ｜ 满分 {{ e.total_score|round(0)|int }}</div>
+  </div>
+  <div class="h-right">
+    {% if readonly %}
+    <span class="muted">老师查看模式 · 学员未交卷</span>
+    <a class="btn" href="{{ url_for('history', uid=e.user_id) }}">看学情</a>
+    {% else %}
+    <span class="muted save-state" id="saveState">已自动保存</span>
+    <span class="timer" id="timer" data-left="{{ left }}">{{ '%02d:%02d'|format(left // 60, left % 60) }}</span>
+    <button type="button" class="btn primary" id="submitBtn">交卷批改</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="layout-exam">
+  <div id="qlist">
+    {% for q in qs %}
+    <div class="q-card" id="q{{ q.id }}" data-qid="{{ q.id }}">
+      <div class="q-top">
+        <span class="q-no">第 {{ loop.index }} 题</span>
+        {% if u and u.role=='teacher' %}<span class="badge" style="background:#eef2ff;color:#1b41a8;font-family:Consolas,monospace">#{{ q.id }}</span>{% endif %}
+        <span>{{ {'choice':'单项选择','multi':'多项选择','judge':'判断','fill':'填空','solve':'解答'}[q.qtype] }} ｜ {{ q.score }} 分</span>
+      </div>
+      <div class="q-stem">{{ q.stem|render_q(q.resource_id) }}</div>
+
+      {% if q.qtype in ('choice','multi') %}
+        {% set saved = ans.get(q.id,'') or '' %}
+        {% for o in q.options_list %}
+        {% set letter = 'ABCDEFGH'[loop.index0] %}
+        {% set hit = (letter in saved.split(',')) if q.qtype=='multi' else (saved == letter) %}
+        <label class="opt{% if hit %} sel{% endif %}" data-letter="{{ letter }}">
+          <span class="letter">{{ letter }}</span>
+          <span class="val">{{ o|render_q(q.resource_id, true) }}</span>
+          <input type="{% if q.qtype=='multi' %}checkbox{% else %}radio{% endif %}" name="q_{{ q.id }}"
+                 value="{{ letter }}"{% if hit %} checked{% endif %} class="opt-input">
+        </label>
+        {% endfor %}
+      {% elif q.qtype=='judge' %}
+        {% set saved = ans.get(q.id,'') or '' %}
+        <div class="judge-pick">
+          <label class="opt{% if saved in ('正确','对','T','true','1') %} sel{% endif %}" data-letter="T"><span class="letter">✓</span><span class="val">正确</span>
+            <input type="radio" name="q_{{ q.id }}" value="正确"{% if saved in ('正确','对','T','true','1') %} checked{% endif %} class="opt-input"></label>
+          <label class="opt{% if saved in ('错误','错','F','false','0') %} sel{% endif %}" data-letter="F"><span class="letter">✗</span><span class="val">错误</span>
+            <input type="radio" name="q_{{ q.id }}" value="错误"{% if saved in ('错误','错','F','false','0') %} checked{% endif %} class="opt-input"></label>
+        </div>
+      {% elif q.qtype=='fill' %}
+        <input class="ans" name="q_{{ q.id }}" placeholder="多个空用分号隔开，例：3；5" value="{{ ans.get(q.id,'') }}">
+      {% else %}
+        <textarea class="solve" name="q_{{ q.id }}" placeholder="写出解题过程，关键步骤和最终答案都要有（老师复核时会看步骤）">{{ ans.get(q.id,'') }}</textarea>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="exam-side">
+    <details class="q-drawer" id="qDrawer" open>
+      <summary class="q-drawer-bar">
+        <span>答题卡</span>
+        <span class="muted">{{ qs|length }} 题 · 点开跳转</span>
+      </summary>
+      <div class="q-side" id="side">
+        {% for q in qs %}<a href="#q{{ q.id }}" data-qid="{{ q.id }}">{{ loop.index }}</a>{% endfor %}
+      </div>
+    </details>
+    <div class="card" style="margin-top:12px">
+      {% if readonly %}
+      <p class="hint" style="margin:0">这是学员正在做的卷子，只读；交卷后可看讲评。</p>
+      {% else %}
+      <p class="hint" style="margin:0">离开页面前会自动保存。时间到会自动交卷。</p>
+      <button type="button" class="btn block" id="submitBtn2" style="margin-top:8px">交卷</button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+/* 答题卡：桌面常驻右侧，窄屏收成底部可折叠抽屉（默认收起，不挡题目） */
+(function(){
+  var d=document.getElementById('qDrawer'); if(!d) return;
+  document.body.classList.add('has-qdrawer');
+  var mq=window.matchMedia ? window.matchMedia('(max-width:980px)') : null;
+  function apply(force){
+    var narrow=!!(mq && mq.matches);
+    if(force || narrow!==apply._last){ d.open=!narrow; apply._last=narrow; }
+  }
+  apply(true);
+  if(mq){
+    if(mq.addEventListener) mq.addEventListener('change', function(){ apply(false); });
+    else if(mq.addListener) mq.addListener(function(){ apply(false); });
+  }
+})();
+</script>
+{% if not readonly %}
+<script>window.EXAM_ID = {{ e.id }};</script>
+<script src="{{ static_url('js/exam.js') }}"></script>
+{% endif %}
+{% endblock %}

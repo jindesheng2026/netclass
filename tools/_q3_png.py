@@ -1,0 +1,18 @@
+import os, sys
+os.chdir(r"E:\jin\netclass")
+import fitz, warnings
+warnings.filterwarnings("ignore")
+jobs = [
+ (r"E:\BaiduNetdiskDownload\初中整理266\八年级\八年级上册\八上数学\八上数学第一次月考试卷-25秋\【北师】8上数学第1次月考【第1-2章】.pdf", 0, "_r1_p1.png"),
+ (r"E:\BaiduNetdiskDownload\初中整理266\八年级\八年级下册\八下数学\浙教版-新版\【浙教】八下数学单元检测-新版\第3章 数据分析初步（提升卷）.pdf", 1, "_r2_p2.png"),
+ (r"E:\BaiduNetdiskDownload\初中整理266\八年级\八年级上册\八上数学\沪教（五四制）\【沪教54】八上数学单元检测-新版\第21章 一元二次方程（基础卷）.pdf", 1, "_r3_p2.png"),
+]
+out = r"E:\jin\netclass\data\export"
+for path, pno, name in jobs:
+    d = fitz.open(path)
+    pg = d[pno]
+    pix = pg.get_pixmap(dpi=170)
+    p = os.path.join(out, name)
+    pix.save(p)
+    print(name, pix.width, "x", pix.height)
+    d.close()

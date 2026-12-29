@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}每周排课日历 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card" style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
+  <div>
+    <h1 style="font-size:22px">每周排课日历</h1>
+    <p class="muted" style="margin:4px 0 0">
+      {{ mon }} ～ {{ week_end }} ｜ 本周固定时段 {{ total }} 个，合计 {{ total_hours }} 课时
+      {% if per_student %}｜ {% for n, c in per_student.items() %}{{ n }} {{ c }} 次{% if not loop.last %}，{% endif %}{% endfor %}{% endif %}
+    </p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn ghost" href="{{ url_for('plan_calendar', week=prev) }}">‹ 上一周</a>
+    <a class="btn" href="{{ url_for('plan_calendar') }}">回到本周</a>
+    <a class="btn ghost" href="{{ url_for('plan_calendar', week=nxt) }}">下一周 ›</a>
+    <a class="btn" href="{{ url_for('plans') }}">培训计划与费用</a>
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px;padding:10px 12px;overflow-x:auto">
+  <table class="cal">
+    <thead>
+      <tr>
+        <th style="width:64px">时间</th>
+        {% for d in days %}
+        <th class="{{ 'today' if d.date==today }}">
+          <div>{{ d.name }}</div>
+          <div class="muted" style="font-size:11.5px">{{ d.md }}</div>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in range(8, 22) %}
+      <tr>
+        <td class="hr">{{ '%02d:00' % h }}</td>
+        {% for d in days %}
+        <td class="{{ 'today' if d.date==today }}">
+          {% for s in d.slots if (s.start_time[:2]|int) == h %}
+          <div class="slot {{ 'done' if s.done }}">
+            <div class="who">{{ s.uname }}<span class="subj">{{ s.subject or '' }}</span></div>
+            <div class="meta">{{ s.start_time }} · {{ s.hours }}课时{% if s.done %} · 已登记{% endif %}</div>
+            {% if s.note %}<div class="note">{{ s.note }}</div>{% endif %}
+            <div class="ops">
+              {% if not s.done %}
+              <form method="post" action="{{ url_for('plan_calendar_done') }}">
+                <input type="hidden" name="sid" value="{{ s.id }}">
+                <input type="hidden" name="date" value="{{ s.date }}">
+                <input type="hidden" name="week" value="{{ mon }}">
+                <button class="mini" type="submit" title="登记这节课已上">✓ 上课</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('plan_calendar_del') }}" data-confirm="取消这个固定时段？">
+                <input type="hidden" name="sid" value="{{ s.id }}">
+                <input type="hidden" name="week" value="{{ mon }}">
+                <button class="mini del" type="submit" title="取消每周固定时段">✕</button>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+          <a class="plus" href="{{ url_for('plan_calendar', week=mon, w=d.weekday, t='%02d:00' % h) }}#addform" title="在这个时段排课">+</a>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">格子里点「+」可以把下面的表单自动填成这一格的时间；「✓ 上课」按这次排课直接登记课时（顺带算应收），「✕」取消这个固定时段。</p>
+</div>
+
+<div class="card" id="addform" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>设置每周固定排课</h2><span class="muted">选几个星期几，一次排一周的全部固定时段</span></div>
+  <form method="post" action="{{ url_for('plan_calendar_add') }}" style="display:grid;grid-template-columns:1.4fr 1.6fr .9fr .8fr 1fr 1.4fr auto;gap:10px;align-items:end">
+    <input type="hidden" name="week" value="{{ mon }}">
+    <label>学员 / 计划
+      <select name="plan_id" required>
+        <option value="">选择计划</option>
+        {% for p in plans %}
+        <option value="{{ p.id }}">{{ p.uname }} · {{ p.subject or p.title }}（{{ p.stage }}{% if p.grade %} {{ p.grade }}{% endif %}，共 {{ (p.total_lessons or 0)|int }} 课时）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <label style="display:block;margin-bottom:4px">每周几（可多选）</label>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">
+        {% for wd in week_names %}
+        <label class="chk" style="border:1px solid #dbe3f2;border-radius:8px;padding:4px 7px;font-size:13px;white-space:nowrap">
+          <input type="checkbox" name="weekday" value="{{ loop.index }}" {{ 'checked' if pre_w and pre_w|int==loop.index }}>
+          {{ wd }}
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <label>开始时间<input type="time" name="start_time" value="{{ pre_t or '16:00' }}" step="1800"></label>
+    <label>每次课时<input type="number" name="hours" value="2" step="0.5" min="0.5"></label>
+    <label>生效起始周<input type="date" name="start_week" value="{{ mon }}"></label>
+    <label>备注<input name="note" placeholder="如：八年级数学"></label>
+    <div><button class="btn primary block" type="submit">排进日历</button></div>
+  </form>
+  <p class="hint">同一个学员同一时间重复排课不会重复建；排好后每周都会出现在日历上，直到计划结束或手动取消。</p>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>怎么用这张表</h2></div>
+  <p class="muted" style="line-height:1.9">
+    1. 先在「培训计划」里给学员建计划，再回这里排每周固定时间（例如周三 16:00、周六 09:00 各一次）。<br>
+    2. 每次上完课，在日历上点该时段的「✓ 上课」，系统按课时 × 单价自动算应收，需要当场收款就在计划页补一笔收款（或从计划明细勾「同时收款」）。<br>
+    3. 学生请假或改时间，点「✕」取消这个固定时段，再按新时间重排一次即可。
+  </p>
+</div>
+
+<style>
+.cal{border-collapse:separate;border-spacing:0;font-size:13px;min-width:900px}
+.cal th{background:#f6f8fd;border-bottom:1px solid #e6ebf4;padding:8px 6px;text-align:center;font-weight:600}
+.cal th.today{background:#eaf1ff;color:#1e45a8}
+.cal td{border-bottom:1px solid #eef1f7;border-right:1px solid #f2f4f9;vertical-align:top;padding:4px 4px 18px;position:relative;height:52px;min-width:118px}
+.cal td.hr{color:#94a0b3;font-size:12px;text-align:center;background:#fbfcfe;padding-top:6px;border-right:1px solid #e6ebf4}
+.cal td.today{background:#f7faff}
+.cal .slot{background:#eef4ff;border:1px solid #d7e2fa;border-radius:8px;padding:5px 6px;margin-bottom:4px}
+.cal .slot.done{background:#eaf8ef;border-color:#c7e9d3}
+.cal .slot .who{font-weight:600;font-size:12.5px;display:flex;gap:4px;align-items:baseline}
+.cal .slot .subj{font-weight:400;color:#6b7787;font-size:11px}
+.cal .slot .meta{color:#5b6b82;font-size:11.5px}
+.cal .slot .note{color:#7b8798;font-size:11px;margin-top:1px}
+.cal .slot .ops{display:flex;gap:4px;margin-top:4px}
+.cal .slot .ops form{margin:0}
+.mini{border:1px solid #cfd9ea;background:#fff;border-radius:6px;font-size:11px;padding:1px 5px;cursor:pointer;color:#33465f}
+.mini.del{color:#b3261e;border-color:#f2c7c3}
+.cal .plus{position:absolute;bottom:1px;right:3px;color:#c2ccdc;font-size:12px;text-decoration:none}
+.cal .plus:hover{color:#2b5bd7}
+</style>
+{% endblock %}

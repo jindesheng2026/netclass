@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}逐题对照 · 卷 {{ row.rid }}{% endblock %}
+{% block body %}
+<h1 style="font-size:20px">卷 #{{ row.rid }}　{{ row.name }}</h1>
+<p class="muted">{{ row.subject or '未标' }} {{ row.stage or '' }}{{ row.grade or '' }} ｜ 整卷 {{ nq }} 题，其中 <b>{{ row.n_dup }}</b> 题与题库已有题重复
+  ｜ 状态：{{ {'wait':'待确认','confirmed':'已入库','rejected':'已放弃'}.get(row.status, row.status) }} ｜ {{ row.created_at }}</p>
+
+<div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <a class="btn ghost" href="{{ url_for('paper', rid=row.rid) }}">看原卷</a>
+  {% if row.status == 'wait' %}
+  <form method="post" action="{{ url_for('teacher_review_confirm', rid=row.rid) }}" style="display:inline"
+        onsubmit="return confirm('确认把这 {{ nq }} 题全部入库？（含 {{ row.n_dup }} 题重复）')">
+    <button class="btn" type="submit">确认入库（{{ nq }} 题全收）</button>
+  </form>
+  <form method="post" action="{{ url_for('teacher_review_reject', rid=row.rid) }}" style="display:inline"
+        onsubmit="return confirm('放弃这卷？题不入库，之后也不会自动重跑')">
+    <button class="btn ghost" type="submit">放弃入库</button>
+  </form>
+  {% endif %}
+  <a class="btn ghost" href="{{ url_for('teacher_review') }}">回列表</a>
+</div>
+
+<p class="muted" style="margin-top:14px">下面只列重复的题：左边是这卷里的题，右边是题库里已经有的同一道题。确认入库会连重复的一起写进去；要逐题挑，请放弃后手工处理。</p>
+
+{% for it in items %}
+<div class="q-card" style="border-left:3px solid #e0a800">
+  <div class="q-top">
+    <span class="q-no">第 {{ it.seq }} 题</span>
+    <span>{{ {'choice':'选择','multi':'多选','judge':'判断','fill':'填空','solve':'解答'}.get(it.qtype, it.qtype or '') }}</span>
+    <span class="badge orange">重复</span>
+  </div>
+  <div class="q-stem">{{ it.stem|render_q(row.rid) }}</div>
+  {% if it.options %}
+  <div class="muted" style="margin-top:4px;font-size:13px">
+    {% for o in it.options %}<div>{{ 'ABCDEFGH'[loop.index0] }}．{{ o }}</div>{% endfor %}
+  </div>
+  {% endif %}
+  {% if it.answer %}<div class="muted" style="font-size:13px;margin-top:4px">答案：{{ it.answer[:60] }}</div>{% endif %}
+  <div style="margin-top:8px;padding:8px 10px;background:#fafafa;border-radius:6px;font-size:13px">
+    <div class="muted">库中已有 · #{{ it.dup_qid }} 卷 #{{ it.dup_rid }}</div>
+    <div>{{ it.dup_stem|render_q(it.dup_rid) }}</div>
+  </div>
+</div>
+{% else %}
+<div class="card empty">这条记录没有重复明细（可能是早期挂起的卷）。</div>
+{% endfor %}
+{% endblock %}

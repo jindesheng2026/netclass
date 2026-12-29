@@ -1,0 +1,12 @@
+import sqlite3
+c=sqlite3.connect(r'E:\jin\netclass\data\app.db', timeout=60); c.text_factory=str; cur=c.cursor()
+print('-- 表')
+for r in cur.execute("select name from sqlite_master where type='table' order by name"): print('  ', r[0])
+print('-- resources 列')
+print('  ', [x[1] for x in cur.execute("pragma table_info(resources)")])
+print('-- questions 列')
+print('  ', [x[1] for x in cur.execute("pragma table_info(questions)")])
+print('-- edition 取值 top20')
+for r in cur.execute("select coalesce(edition,'<空>'), count(*) from resources group by 1 order by 2 desc limit 20"): print('  ', r)
+print('-- book_term 取值')
+for r in cur.execute("select coalesce(book_term,'<空>'), count(*) from resources group by 1 order by 2 desc limit 12"): print('  ', r)

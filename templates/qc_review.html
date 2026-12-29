@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% block title %}逐题检查 · {{ reg.name }} · AI金老师网校{% endblock %}
+{% block body %}
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <h1 style="font-size:20px;margin:0">{{ reg.name }} <span class="muted" style="font-size:13px;font-weight:400">{{ reg.code }}</span></h1>
+    <a class="btn sm ghost" href="{{ url_for('qc_dashboard') }}">← 回质检总览</a>
+  </div>
+  <p class="muted" style="margin:8px 0 0">{{ reg.desc }}</p>
+  <p class="muted" style="margin:6px 0 0;font-size:13px">
+    一次看 10 条。每条都给：库里现在的样子 · 来源试卷（带链接）· 原卷那页的整页图（跨页会多给后一页）· 修正后的样子。
+    <b>不点「同意入库」就一个字都不写库。</b>跳过的题下次不再出现。
+  </p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    {% for c in codes %}
+      <a class="btn sm {{ 'ghost' if c.code != code else '' }}" href="{{ url_for('qc_review', code=c.code) }}">
+        {{ c.code }} {{ c.name }}{% if c.last_count %} <span class="muted">({{ c.last_count }})</span>{% endif %}
+      </a>
+    {% endfor %}
+  </div>
+  <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
+    <form method="post" action="{{ url_for('qc_review_rescan') }}">
+      <input type="hidden" name="code" value="{{ code }}">
+      <button class="btn sm" type="submit">全库重扫本类</button>
+    </form>
+    <span class="muted" style="font-size:12px">同意入库后点这个，按同一条判据把全库题再扫一遍，台账数字和上面的括号跟着变</span>
+  </div>
+  {% if start or has_more %}
+  <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
+    <span class="muted" style="font-size:12px">第 {{ start + 1 }}–{{ start + items|length }} 条</span>
+    {% if start %}
+      <a class="btn sm ghost" href="{{ url_for('qc_review', code=code, start=[0, start-10]|max) }}">← 上一批</a>
+    {% endif %}
+    {% if has_more %}
+      <a class="btn sm ghost" href="{{ url_for('qc_review', code=code, start=start+10) }}">下一批 →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% if not items %}
+<div class="card" style="margin-top:14px"><p class="muted">
+  {{ reg.code }} {{ reg.name }} 目前在组卷池里没有命中的题（台账计数 {{ reg.last_count or 0 }}）。
+  这一类多半已经处置完了 —— 可以回总览挑别的病害码；要确认台账，去看
+  {% if reg.flag %}<a href="{{ url_for('qc_flag_list', flag=reg.flag) }}">按标记列题</a>{% else %}质检总览{% endif %}。
+</p></div>
+{% endif %}
+
+{% for it in items %}
+{% set q = it.q %}
+<div class="card" style="margin-top:14px" id="q{{ q.id }}">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1px solid #eef2f7;padding-bottom:8px">
+    <div style="font-size:15px;font-weight:600">
+      #{{ q.id }}
+      {% if q.pickable %}<span class="badge" style="background:#ecfdf5;color:#166534">在池</span>
+      {% else %}<span class="badge" style="background:#fef2f2;color:#b91c1c">已出池</span>{% endif %}
+      {% if it.no_answer %}<span class="badge" style="background:#f1f5f9;color:#64748b">无答案</span>{% endif %}
+      <span class="muted" style="font-weight:400;font-size:12px">题序 {{ q.seq }} · {{ q.qtype }}</span>
+    </div>
+    <div class="muted" style="font-size:12px;text-align:right">
+      来源：<a href="{{ url_for('paper', rid=q.resource_id) }}">{{ (it.rname or '卷#%d' % q.resource_id)[:40] }}</a>
+      <br>{{ it.rsubj or '' }}{{ it.rgrade or '' }} · 卷 #{{ q.resource_id }}
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:12px">
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:4px">库里现在的样子</div>
+      <div style="border:1px solid #eef2f7;border-radius:8px;padding:10px;background:#fcfdfe">
+        <div style="font-size:14px;line-height:1.75">{{ it.stem_html|safe }}</div>
+        {% if it.opt_html %}
+        <div style="margin-top:8px;font-size:14px">
+          {% for o in it.opt_html %}<div style="margin:2px 0">{{ 'ABCD'[loop.index0] }}. {{ o|safe }}</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if q.answer %}<div style="margin-top:10px;font-size:13px"><b>答案：</b>{{ it.ans_html|safe }}</div>{% endif %}
+        {% if q.analysis %}
+        <div style="margin-top:8px;font-size:13px;color:#334155;max-height:220px;overflow:auto">
+          <b>解析：</b>{{ it.ana_html|safe }}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:4px">原卷整页</div>
+      <div class="pgbox" data-qid="{{ q.id }}" data-rid="{{ q.resource_id }}"
+           style="min-height:120px">
+        <div class="muted" style="font-size:12px;padding:10px;background:#f8fafc;border-radius:6px">
+          正在找原卷页…（Word 卷要先转 PDF，第一次会等两三秒）
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;padding:10px;border-radius:8px;background:{{ '#f0fdf4' if it.cand.safe else '#fffbeb' }};border:1px solid {{ '#bbf7d0' if it.cand.safe else '#fde68a' }}">
+    <div style="font-size:13px"><b>修正后：</b>{{ it.cand.note }}
+      {% if it.cand.safe %}<span class="badge" style="background:#dcfce7;color:#166534">规则有把握</span>
+      {% else %}<span class="badge" style="background:#fef3c7;color:#92400e">需人工确认</span>{% endif %}
+    </div>
+    {% if it.cand_html %}
+    <div style="margin-top:8px;font-size:13.5px;line-height:1.7;background:#fff;border-radius:6px;padding:8px">
+      {{ it.cand_html|safe }}
+    </div>
+    {% endif %}
+  </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+    {% if it.cand.fields %}
+    <form method="post" action="{{ url_for('qc_review_apply') }}" style="display:inline">
+      <input type="hidden" name="qid" value="{{ q.id }}"><input type="hidden" name="code" value="{{ code }}">
+      <button class="btn" type="submit">同意入库</button>
+    </form>
+    {% else %}
+    <span class="muted" style="font-size:12.5px;padding:6px 10px;background:#f1f5f9;border-radius:6px">
+      这题没有可自动写入的修正，请用「手工改」处理
+    </span>
+    {% endif %}
+    <form method="post" action="{{ url_for('qc_review_skip') }}" style="display:inline;display:flex;gap:6px">
+      <input type="hidden" name="qid" value="{{ q.id }}"><input type="hidden" name="code" value="{{ code }}">
+      <input name="reason" placeholder="为什么跳过（可不填）" style="padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;width:200px">
+      <button class="btn sm ghost" type="submit">跳过</button>
+    </form>
+    <a class="btn sm ghost" href="{{ url_for('question_edit', qid=q.id) }}" target="_blank">手工改</a>
+    {% if it.no_answer %}
+    <a class="btn sm ghost" href="{{ url_for('qc_review_answers', qid=q.id, code=code) }}" style="border-color:#bfdbfe;color:#1d4ed8">找答案卷</a>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+
+{% if start or has_more %}
+<div class="card" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <span class="muted" style="font-size:13px">第 {{ start + 1 }}–{{ start + items|length }} 条</span>
+  {% if start %}
+    <a class="btn sm ghost" href="{{ url_for('qc_review', code=code, start=[0, start-10]|max) }}">← 上一批</a>
+  {% endif %}
+  {% if has_more %}
+    <a class="btn sm" href="{{ url_for('qc_review', code=code, start=start+10) }}">下一批 →</a>
+  {% endif %}
+  <a class="btn sm ghost" href="{{ url_for('qc_dashboard') }}">回质检总览</a>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+
+  function draw(box, d) {
+    var rid = box.dataset.rid;
+    if (!d || !d.ok) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;background:#fff7ed;border-radius:6px">找页码失败：' + esc(d && d.msg) + '</div>';
+      return;
+    }
+    if (!d.own || !d.pages || !d.pages.length) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;background:#fff7ed;border-radius:6px">原卷取不到（不在盘上，或不是 PDF 且 Word 转不了）。可用下方「手工改」直接改题。</div>';
+      return;
+    }
+    var html = '<div class="muted" style="font-size:12px;margin-bottom:6px">全卷 ' + d.total + ' 页 ' +
+      (d.exact ? '<span class="badge" style="background:#dcfce7;color:#166534">页码已定位</span>'
+               : '<span class="badge" style="background:#f1f5f9;color:#64748b">页码未定，从第 1 页看起</span>') +
+      '</div>';
+    d.pages.forEach(function (p, i) {
+      html += '<div style="margin-bottom:8px"><div class="muted" style="font-size:11px">第 ' + p + ' 页' +
+        (i > 0 ? '（跨页后页 / 解析页）' : '') + '</div>' +
+        '<a href="/qc/review/page/' + rid + '/' + p + '.png" target="_blank">' +
+        '<img src="/qc/review/page/' + rid + '/' + p + '.png" loading="lazy" ' +
+        'style="width:100%;border:1px solid #e2e8f0;border-radius:6px;background:#fff"></a></div>';
+    });
+    if (d.thumbs && d.thumbs.length) {
+      html += '<div class="muted" style="font-size:11px;margin-top:4px">整卷缩略（点开看整页）</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">';
+      d.thumbs.forEach(function (p) {
+        html += '<a href="/qc/review/thumb/' + rid + '/' + p + '.png" target="_blank" title="第 ' + p + ' 页">' +
+          '<img src="/qc/review/thumb/' + rid + '/' + p + '.png" loading="lazy" style="width:56px;border:1px solid #e2e8f0;border-radius:3px"></a>';
+      });
+      html += '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  var boxes = document.querySelectorAll('.pgbox');
+  var i = 0;
+  function next() {
+    if (i >= boxes.length) return;
+    var box = boxes[i++];
+    fetch('/qc/review/locate?qid=' + box.dataset.qid)
+      .then(function (r) { return r.json(); })
+      .then(function (d) { draw(box, d); })
+      .catch(function (e) { box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;background:#fff7ed;border-radius:6px">找页码出错：' + esc(e) + '</div>'; })
+      .then(function () { setTimeout(next, 80); });
+  }
+  next();
+})();
+</script>
+{% endblock %}

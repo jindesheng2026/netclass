@@ -1,0 +1,10 @@
+import sqlite3
+con = sqlite3.connect(r"E:\jin\netclass\data\app.db", timeout=5)
+print("questions", con.execute("select count(*) from questions").fetchone()[0])
+print("resources", con.execute("select count(*) from resources").fetchone()[0])
+print("计数不一致的卷", con.execute("select count(*) from resources r where question_count <> (select count(*) from questions q where q.resource_id=r.id)").fetchone()[0])
+print("question_count=0 的卷", con.execute("select count(*) from resources where question_count=0").fetchone()[0])
+print("孤儿题", con.execute("select count(*) from questions where resource_id not in (select id from resources)").fetchone()[0])
+print("opts_bad=1 残留", con.execute("select count(*) from questions where coalesce(opts_bad,0)=1").fetchone()[0])
+print("fp 行", con.execute("select count(*) from question_fp").fetchone()[0])
+con.close()

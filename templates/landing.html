@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI金老师网校 - 中小学题库|智能组卷|在线考试|试卷下载</title>
+<meta name="description" content="AI金老师网校面向小学、初中、高中全科：{{ bank_wan }}万道题库，按年级科目在线组卷，单元卷/期中/期末一键生成 Word；学生在线作答自动判分，考后给出知识点漏洞分析与补练建议。">
+<meta name="keywords" content="AI金老师,金老师网校,网校,智能组卷,在线组卷,整套试卷生成,试卷下载,中小学题库,单元测试卷,期中试卷,期末试卷,在线考试,知识点分析">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{{ SITE_BASE }}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI金老师网校">
+<meta property="og:title" content="AI金老师网校 - 中小学题库、智能组卷与在线考试">
+<meta property="og:description" content="{{ bank_wan }}万道题库，按年级科目组卷，单元卷/期中/期末一键下载 Word；在线考试自动判分并给出知识点漏洞分析。">
+<meta property="og:url" content="{{ SITE_BASE }}/">
+<meta property="og:image" content="{{ SITE_BASE }}{{ static_url('og-cover.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="stylesheet" href="{{ static_url('css/marketing.css') }}">
+<script>
+/* 字号缩放：进页面先读记忆，避免首屏跳变（档位 90/100/115/130） */
+(function(){
+  try{
+    var z=parseFloat(localStorage.getItem('netclass_zoom'));
+    if(!(z>=80 && z<=160)) z=100;
+    document.documentElement.style.zoom=(z/100);
+  }catch(e){}
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "EducationalOrganization",
+  "name": "AI金老师网校",
+  "alternateName": "金老师网校",
+  "url": "{{ SITE_BASE }}/",
+  "description": "面向小学、初中、高中的在线题库与智能组卷平台，提供讲义、试卷、在线考试与知识点漏洞分析。",
+  "telephone": "+86-18676788150",
+  "areaServed": "CN",
+  "knowsAbout": ["中小学题库", "智能组卷", "在线考试", "试卷下载", "知识点分析"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type":"Question","name":"AI金老师网校是什么？","acceptedAnswer":{"@type":"Answer","text":"一套面向小学、初中、高中的在线题库与组卷系统：讲义和试卷解析成结构化题目，老师按知识点组卷，学生在线作答自动判分，家长和买家可用验证码直接生成整套试卷。"}},
+    {"@type":"Question","name":"没有账号也能用吗？","acceptedAnswer":{"@type":"Answer","text":"可以。购买试卷后拿到 12 位验证码，在组卷页输入即可生成试卷，不需要注册；验证码用完后仍可回到页面重新下载之前生成的卷。"}},
+    {"@type":"Question","name":"试卷是什么格式，能打印吗？","acceptedAnswer":{"@type":"Answer","text":"生成的是 Word 文档，学生版和答案版分开，排版按 A4 打印优化，下载后可直接打印或再做微调。"}},
+    {"@type":"Question","name":"在线考试的分数怎么算？","acceptedAnswer":{"@type":"Answer","text":"只把答案能自动判分的题计入总分，交卷立即出分；主观题给出参考答案，由老师或家长对照批改。"}},
+    {"@type":"Question","name":"验证码丢了怎么办？","acceptedAnswer":{"@type":"Answer","text":"加微信 18676788150，提供订单号即可补发。"}}
+  ]
+}
+</script>
+</head>
+<body>
+<header class="mk-top">
+  <div class="mk-wrap">
+    <a class="mk-brand" href="/">
+      <span class="mk-mark">金</span>
+      <span>AI金老师网校<small>小学 · 初中 · 高中 · 全科</small></span>
+    </a>
+    <nav class="mk-nav">
+      <a href="{{ url_for('courses') }}">课程体系</a>
+      <a href="#features">功能</a>
+      <a href="#how">怎么用</a>
+      <a href="#faq">常见问题</a>
+      <a href="{{ url_for('zujuan') }}">组卷服务</a>
+      <div class="fs-cog">
+        <button type="button" id="fs-toggle" class="fs-cog-btn" title="字号设置" aria-label="字号设置" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+      <a class="mk-btn ghost" href="{{ url_for('login') }}">登录</a>
+      <a class="mk-btn primary" href="{{ url_for('rk.redeem') }}">卡密组卷</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="mk-wrap">
+    <div>
+      <span class="kicker" style="background:rgba(255,255,255,.16);color:#fff">AI金老师网校 · 在线题库与组卷</span>
+      <h1>讲义、试卷、在线考试<br><em>一个网校账号全打通</em></h1>
+      <p class="lead">按年级、科目自动匹配讲义与试卷；单元卷、期中卷、期末卷一键生成 Word。学生在线作答，客观题自动判分，考完直接看知识点漏洞。</p>
+      <div class="acts">
+        <a class="mk-btn primary lg" href="{{ url_for('login') }}">进入网校学习台</a>
+        <a class="mk-btn ghost lg" href="{{ url_for('rk.redeem') }}">我有验证码，去组卷</a>
+      </div>
+      <div class="ticks">
+        <span>{{ bank_wan }} 万道题库</span>
+        <span>{{ grade_count }} 个年级</span>
+        <span>Word 一键下载</span>
+        <span>免注册用卡密</span>
+      </div>
+    </div>
+    <aside class="hero-card">
+      <h3>买家三步拿到整套卷</h3>
+      <ol>
+        <li>下单后复制 12 位验证码（或订单条形码）</li>
+        <li>在组卷页粘贴验证码，选年级、学期、教材版本</li>
+        <li>在线预览，满意后下载 Word，学生版直接打印</li>
+      </ol>
+      <div class="code">6979 0590 8531</div>
+    </aside>
+  </div>
+</section>
+
+<section class="mk-sec" id="features">
+  <div class="mk-wrap">
+    <div class="mk-head">
+      <span class="kicker">网校能做什么</span>
+      <h2>题库、组卷、考试、分析，一条线走完</h2>
+      <p>不是把 PDF 堆在网盘里，而是每道题都可检索、可组卷、可判分。</p>
+    </div>
+    <div class="feats">
+      <div class="feat">
+        <div class="ico">📚</div>
+        <h3>按年级科目找资料</h3>
+        <p>学段、年级、科目、类型、关键词五层筛选，讲义与试卷直接在线打开。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">📝</div>
+        <h3>原卷在线考试</h3>
+        <p>用资料库里的原卷作答，客观题交卷即判分，主观题对照答案版批改。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">🎯</div>
+        <h3>知识点漏洞分析</h3>
+        <p>交卷后按知识点汇总正确率，低于 60% 的自动排成“先补这几个”清单。</p>
+      </div>
+      <div class="feat">
+        <div class="ico">🧩</div>
+        <h3>整套试卷生成</h3>
+        <p>单元卷每章 2 份、期中 5 份、期末 5 份，选好版本一键下载 Word。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mk-sec alt">
+  <div class="mk-wrap">
+    <div class="stats">
+      <div class="stat"><b>{{ bank_wan }}万</b><span>道结构化题库</span></div>
+      <div class="stat"><b>{{ grade_count }}</b><span>个年级全覆盖</span></div>
+      <div class="stat"><b>{{ subject_count }}</b><span>大学科深度覆盖</span></div>
+      <div class="stat"><b>12位</b><span>验证码即可组卷</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="mk-sec" id="how">
+  <div class="mk-wrap">
+    <div class="mk-head">
+      <span class="kicker">怎么用</span>
+      <h2>老师用账号，买家验证码，两条路都通</h2>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <h3>老师 / 学员登录</h3>
+        <p>账号密码进入学习台，看讲义、组卷、考试、查成绩与错题本。老师账号由管理员发放。</p>
+      </div>
+      <div class="step">
+        <h3>买家输验证码</h3>
+        <p>不需要注册。12 位验证码或订单条形码粘贴进去，直接进组卷页，空格横线都不用管。</p>
+      </div>
+      <div class="step">
+        <h3>生成并下载 Word</h3>
+        <p>选年级、学期、教材版本，勾要哪几套卷，先预览再下载；学生版直接印，答案版留底。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mk-sec alt">
+  <div class="mk-wrap">
+    <div class="mk-head">
+      <span class="kicker">课程体系</span>
+      <h2>按学段和学科，一门课从头学到尾</h2>
+      <p>讲义、同步练、单元卷、真题模拟、专项训练串成完整学习路径，每门课的份数来自题库实时统计。</p>
+    </div>
+    <div class="feats">
+      <div class="feat"><div class="ico">📖</div><h3>小学 · 全科</h3><p>讲义与同步练打基础，单元卷跟进度，每章配齐。</p></div>
+      <div class="feat"><div class="ico">📐</div><h3>初中 · 全科</h3><p>真题与模拟卷覆盖中考题型，专项训练按知识点突破。</p></div>
+      <div class="feat"><div class="ico">🧪</div><h3>高中 · 全科</h3><p>压轴题挑战与阶段检测结合，考后自动定位薄弱知识点。</p></div>
+      <div class="feat"><div class="ico">🧭</div><h3>学习闭环</h3><p>学完即考，交卷出分，低于 60% 的知识点自动排成补练清单。</p></div>
+    </div>
+    <div style="text-align:center;margin-top:26px"><a class="mk-btn primary" href="{{ url_for('courses') }}">查看完整课程体系 →</a></div>
+  </div>
+</section>
+
+<section class="mk-sec alt" id="faq">
+  <div class="mk-wrap">
+    <div class="mk-head">
+      <span class="kicker">常见问题</span>
+      <h2>关于 AI金老师网校</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>AI金老师网校是什么？</summary>
+        <p>一套面向小学、初中、高中的在线题库与组卷系统：把讲义和试卷解析成结构化题目，老师可以按知识点组卷，学生可以在线作答并自动判分，家长和买家可以用验证码直接生成整套试卷。</p>
+      </details>
+      <details>
+        <summary>没有账号也能用吗？</summary>
+        <p>可以。购买试卷后拿到 12 位验证码，在组卷页输入即可生成试卷，不需要注册；验证码用完后仍可回到页面重新下载之前生成的卷。</p>
+      </details>
+      <details>
+        <summary>试卷是什么格式，能打印吗？</summary>
+        <p>生成的是 Word 文档，学生版和答案版分开，排版按 A4 打印优化，下载后可直接打印或再做微调。</p>
+      </details>
+      <details>
+        <summary>在线考试的分数怎么算？</summary>
+        <p>只把答案能自动判分的题计入总分，交卷立即出分；主观题给出参考答案，由老师或家长对照批改。</p>
+      </details>
+      <details>
+        <summary>验证码丢了怎么办？</summary>
+        <p>加微信 <b>18676788150</b>，提供订单号即可补发。</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="mk-sec">
+  <div class="mk-wrap">
+    <div class="cta">
+      <div>
+        <h2>要整套卷，还是先看看组卷怎么出？</h2>
+        <p>组卷服务页有版本、份数与生成规则说明。</p>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <a class="mk-btn ghost lg" href="{{ url_for('zujuan') }}">了解组卷服务</a>
+        <a class="mk-btn primary lg" href="{{ url_for('rk.redeem') }}">输入验证码组卷</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="mk-foot">
+  <div class="mk-wrap">
+    <div>
+      <div style="color:#fff;font-weight:600;margin-bottom:4px">AI金老师网校</div>
+      <div class="who">小学 · 初中 · 高中 · 全科　电话微信 18676788150</div>
+    </div>
+    <div class="links">
+      <a href="{{ url_for('zujuan') }}">组卷服务</a>
+      <a href="{{ url_for('login') }}">登录</a>
+      <a href="{{ url_for('rk.redeem') }}">卡密组卷</a>
+      <a href="/sitemap.xml">网站地图</a>
+    </div>
+  </div>
+</footer>
+<style>
+.fs-cog{position:relative;display:inline-flex;align-items:center}
+.fs-cog-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
+  border:1px solid #e3e8f1;background:#fff;color:#4b5a6e;border-radius:8px;cursor:pointer}
+.fs-cog-btn:hover{background:#eaf0ff;color:#1b41a8}
+.fs-cog-btn svg{width:18px;height:18px}
+.fs-panel{position:fixed;z-index:9999;display:flex;align-items:center;gap:6px;
+  background:#fff;border:1px solid #e3e8f1;border-radius:12px;box-shadow:0 2px 10px rgba(28,38,53,.06);padding:6px 8px;white-space:nowrap}
+.fs-panel[hidden]{display:none}
+.fs-panel button{display:inline-flex;align-items:center;gap:5px;font-size:15px;line-height:1;padding:7px 10px;
+  border:1px solid #e3e8f1;background:#f8fafc;color:#4b5a6e;border-radius:8px;cursor:pointer;font-family:inherit}
+.fs-panel button:hover:not(:disabled){background:#eaf0ff;color:#1b41a8}
+.fs-panel button:disabled{opacity:.4;cursor:default}
+#fs-val{font-size:12.5px;color:#4b5a6e;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+</style>
+<div id="fs-panel" class="fs-panel" hidden>
+  <button type="button" id="fs-out" title="减小字号" aria-label="减小字号">A−</button>
+  <span id="fs-val" title="当前字号比例">100%</span>
+  <button type="button" id="fs-in" title="增大字号" aria-label="增大字号">A+</button>
+</div>
+<script>
+(function(){
+  var STEPS=[90,100,115,130], KEY='netclass_zoom';
+  var toggle=document.getElementById('fs-toggle'), panel=document.getElementById('fs-panel'),
+      out=document.getElementById('fs-out'), inc=document.getElementById('fs-in'),
+      val=document.getElementById('fs-val');
+  if(!toggle||!panel||!out||!inc||!val) return;
+  function cur(){ var z=parseFloat(localStorage.getItem(KEY)); var i=STEPS.indexOf(z); return i<0?1:i; }
+  function apply(i){
+    var z=STEPS[i];
+    document.documentElement.style.zoom=(z/100);
+    val.textContent=z+'%';
+    try{ localStorage.setItem(KEY,String(z)); }catch(e){}
+    out.disabled=(i===0); inc.disabled=(i===STEPS.length-1);
+  }
+  function setPanel(on){
+    panel.hidden=!on;
+    if(on){
+      var r=toggle.getBoundingClientRect();
+      panel.style.top=(r.bottom+8)+'px';
+      panel.style.left=Math.max(8,r.right-panel.offsetWidth)+'px';
+    }
+    toggle.setAttribute('aria-expanded',on?'true':'false');
+  }
+  toggle.addEventListener('click',function(e){ e.stopPropagation(); setPanel(panel.hidden); });
+  out.addEventListener('click',function(){ apply(Math.max(0,cur()-1)); });
+  inc.addEventListener('click',function(){ apply(Math.min(STEPS.length-1,cur()+1)); });
+  document.addEventListener('click',function(e){
+    if(!panel.contains(e.target) && !toggle.contains(e.target)) setPanel(false);
+  });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setPanel(false); });
+  apply(cur());
+})();
+</script>
+</body>
+</html>

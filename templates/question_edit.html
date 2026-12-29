@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}改题 · AI金老师网校{% endblock %}
+{% block body %}
+<section class="card">
+  <h1>修改题目 #{{ q.id }}</h1>
+  <p class="hint">所属资料：{{ q.resource_id }}　题型：{{ q.qtype }}　分值：{{ q.score }}
+    ｜<a href="{{ url_for('paper', rid=q.resource_id) }}">回到这份卷子</a></p>
+
+  <form method="post" class="form-grid">
+    <label>题干（图片请照原样保留【IMG:文件名】）
+      <textarea name="stem" rows="10" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid #d6dee9;border-radius:10px">{{ q.stem }}</textarea>
+    </label>
+    <label>答案
+      <input type="text" name="answer" value="{{ q.answer or '' }}">
+    </label>
+    {% if q.qtype in ('choice','multi') or opt_lines %}
+    <label>选项（每行一个，字母自动加；删光就按非选择题存）
+      <textarea name="optlines" rows="{{ opt_lines.split('\n')|length if opt_lines else 4 }}" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid #d6dee9;border-radius:10px">{{ opt_lines }}</textarea>
+    </label>
+    {% endif %}
+    <label>解析
+      <textarea name="analysis" rows="4" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border:1px solid #d6dee9;border-radius:10px">{{ q.analysis or '' }}</textarea>
+    </label>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">保存</button>
+      <button class="btn" type="submit" name="next" value="1">保存并下一题</button>
+    </div>
+  </form>
+  <p class="hint">保存时会自动再去一遍水印和解析尾巴；题库里改了即时生效，已出的卷子重新打开也按新文字显示。</p>
+</section>
+{% endblock %}

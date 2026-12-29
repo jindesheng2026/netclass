@@ -1,0 +1,27 @@
+# -*- coding: utf-8 -*-
+import sys, re
+sys.path.insert(0,r'E:\jin\netclass')
+import db
+FOOT='学生版|解析版|分层练习|同步练习|综合测试|专题 ?0?5?|考点训练|难点 ?0?8?|第 ?[0-9一二三四五六七八九十]+ ?讲|资料库'
+LINE=re.compile(r'\n[ \t　]*页[ \t　]*\n(?:[^\n]{0,60}(?:%s)[^\n]*\n)?'%FOOT)
+P2=re.compile(r'(?<=[。；，、）】])\s*页\s+(?:【IMG[^】]*】|[^\n]{0,60}(?:%s)[^\n]*)'%FOOT)
+SECT=re.compile(r'\s*【\s*(题型|考点|知识点|例)\s*[0-9一二三四五六七八九十]*[^】]*】\s*$')
+def fix_st(s):
+    s=LINE.sub('\n',s); s=P2.sub('',s); s=SECT.sub('',s)
+    return re.sub(r'\n{3,}','\n\n',s)
+def fix_an(s):
+    s=LINE.sub('\n',s); s=P2.sub('',s)
+    return re.sub(r'\n{3,}','\n\n',s)
+with db.db() as c:
+    c.execute('PRAGMA busy_timeout=600000')
+    rows=c.execute("select id,stem,analysis from questions where pickable=1 and (stem like '%页%' or analysis like '%页%' or stem like '%【题型%' or stem like '%【考点%' or stem like '%【知识点%' or stem like '%【例%')").fetchall()
+chg=[]
+for qid,st,an in rows:
+    st=st or ''; an=an or ''
+    n1=fix_st(st); n2=fix_an(an)
+    if n1!=st or n2!=an: chg.append((qid,st,an,n1,n2))
+print('候选 %d 变更 %d'%(len(rows),len(chg)))
+for qid,st,an,n1,n2 in chg[:8]:
+    print('--- qid',qid)
+    print('  前:',repr(st[-80:]))
+    print('  后:',repr(n1[-80:]))

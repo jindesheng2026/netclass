@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}专项训练 · AI金老师网校{% endblock %}
+{% block body %}
+<style>
+  .starwrap{margin-top:4px;padding:11px 13px;background:#f7f9ff;border:1px solid #e3e9f7;border-radius:8px}
+  .starlb{font-size:13px;color:#334155;font-weight:600;margin-bottom:8px}
+  .starlb .muted{font-weight:400;margin-left:6px;font-size:12px}
+  .starrow{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid #d5dced;border-radius:16px;
+        background:#fff;font-size:13px;color:#334155;cursor:pointer;user-select:none;white-space:nowrap}
+  .chip input{margin:0;accent-color:#2563eb}
+  .chip:has(input:checked){border-color:#2563eb;background:#eef4ff;color:#1d4ed8;font-weight:600}
+  .chip.fin:has(input:checked){border-color:#ea580c;background:#fff5ee;color:#c2410c}
+  .tplbar{margin-top:12px;padding:10px 12px;background:#f8fbf8;border:1px solid #e2eee4;border-radius:8px}
+</style>
+<div class="card">
+  <h1 style="font-size:22px">智能专项训练</h1>
+  <p class="muted">从题库中按「年级 + 科目 + 知识点 + 题级难度」抽题，交卷后立即判分，并给出这个知识点上的漏洞分析。</p>
+  <p class="hint" style="margin:0 0 6px">
+    要按中考卷的题型结构（选择 / 填空 / 计算 / 解答）配比出整卷、还能逐题换？用
+    <a class="btn ghost" href="{{ url_for('practice_build') }}" style="padding:2px 10px">智能组卷</a>
+    ——先出卷预览，确认后才开考。
+  </p>
+
+  {% if tpls %}
+  <div class="tplbar">
+    <div class="muted" style="margin-bottom:6px">我的练型（点一下带出知识点、题量、难度，不用每次重选）：</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      {% for t in tpls %}
+      <span style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #d6e6da;
+                   border-radius:16px;padding:4px 6px 4px 12px;font-size:13px">
+        <a href="{{ url_for('drill', tpl=t.id) }}" style="color:#1b5e34;text-decoration:none">{{ t.name }}</a>
+        <form method="post" action="{{ url_for('practice_tpl_del', tid=t.id) }}" style="margin:0"
+              data-confirm="删掉练型「{{ t.name }}」？">
+          <button type="submit" title="删除"
+                  style="border:0;background:transparent;color:#9ca3af;cursor:pointer;font-size:14px;line-height:1;padding:0 4px">×</button>
+        </form>
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('start_drill') }}" class="form-grid" style="max-width:760px;margin-top:14px">
+    <div class="row2">
+      <label>年级
+        <select name="grade" id="pickGrade">
+          {% for g in ['初中', '高中', '小学'] %}
+          <option value="{{ g }}" {{ 'selected' if g==grade }}>{{ g }}（全学段合并抽题）</option>
+          {% endfor %}
+          {% for g in grades %}<option value="{{ g }}" {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>科目
+        <select name="subject" id="pickSubject">
+          {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if s==subject }}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>知识点 / 题型
+      <select name="topic" id="pickTopic">
+        <option value="">不限（综合训练）</option>
+        {% for t, n in topics %}<option value="{{ t }}" {{ 'selected' if t==topic_sel }}>{{ t }}（{{ n }}题）</option>{% endfor %}
+      </select>
+    </label>
+    <label>题量
+      <select name="count">
+        {% for c in [10, 15, 20, 30] %}
+        <option value="{{ c }}" {{ 'selected' if c==count }}>{{ c }} 题（约 {{ (c * 1.4)|round|int }} 分钟）</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    {% if star_ok %}
+    <div class="starwrap">
+      <div class="starlb">题级难度<span class="muted">按题目本身算，可多选；不选＝不限</span></div>
+      <div class="starrow">
+        {% for s in [1,2,3,4,5] %}
+        <label class="chip"><input type="checkbox" name="stars" value="{{ s }}" {{ 'checked' if s in stars }}> {{ star_names[s] }}</label>
+        {% endfor %}
+        <label class="chip fin"><input type="checkbox" name="only_final" value="1" {{ 'checked' if final_only }}> ★ 只出压轴题</label>
+      </div>
+      <div class="muted" style="margin-top:8px;font-size:12px">
+        库里一星 20%、二星 25%、三星 30%、四星 17%、五星 8%，压轴共 3.8 万道。
+        勾了压轴就不必再勾星级；这个知识点上凑不够时会按邻近难度补，并在这里写明补了几道。
+      </div>
+    </div>
+    {% else %}
+    <div class="starwrap">
+      <div class="starlb">题级难度<span class="muted">只对数理化计星</span></div>
+      <div class="muted" style="font-size:12.5px;line-height:1.6">
+        {{ subject }}不参与题级星级，按知识点和题量抽题，不出星级和压轴筛选。
+      </div>
+    </div>
+    {% endif %}
+
+    <p class="hint" id="topicHint">{% if topics %}当前年级科目有 {{ topics|length }} 个可练知识点（括号内是题库题量）。{% else %}这个年级科目暂时没有可判分的题目，可以换个年级/科目，或在<a href="{{ url_for('library') }}">学习资料</a>里直接选卷子考。{% endif %}</p>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn primary" type="submit">生成试卷，去预览</button>
+      <button class="btn" type="submit" formaction="{{ url_for('export_drill') }}?answers=0" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出 Word · 学生版</button>
+      <button class="btn ghost" type="submit" formaction="{{ url_for('export_drill') }}?answers=1">导出 Word · 答案版</button>
+      <a class="btn ghost" href="{{ url_for('mistakes') }}">按错题生成</a>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:4px;border-top:1px dashed #e5eaf3">
+      <span class="muted" style="font-size:12px">这套设置常用？</span>
+      <input name="tpl_name" placeholder="练型名称（可留空自动命名）" maxlength="40"
+             style="flex:1;min-width:180px;max-width:280px;padding:7px 10px;border:1px solid #d8dfef;border-radius:6px;font-size:13px">
+      <button class="btn ghost" type="submit" formaction="{{ url_for('drill_tpl_save') }}" formmethod="post"
+              title="只保存这套设置，不生成卷子">存成我的练型</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function reloadTopics(){
+  const g=document.getElementById('pickGrade').value, s=document.getElementById('pickSubject').value;
+  const sel=document.getElementById('pickTopic');
+  const r=await fetch('/api/topics?grade='+encodeURIComponent(g)+'&subject='+encodeURIComponent(s));
+  const data=await r.json();
+  sel.innerHTML='<option value="">不限（综合训练）</option>'+data.map(d=>`<option value="${d.tag}">${d.tag}（${d.n}题）</option>`).join('');
+  document.getElementById('topicHint').textContent = data.length
+    ? `当前年级科目有 ${data.length} 个可练知识点（括号内是题库题量）。`
+    : '这个年级科目暂时没有可判分的题目，可以换个年级/科目，或去“学习资料”里直接选卷子考。';
+}
+document.getElementById('pickGrade').onchange=reloadTopics;
+document.getElementById('pickSubject').onchange=reloadTopics;
+
+// 只出压轴 与 星级多选 互斥，和组卷页保持同一套心智
+const finBox = document.querySelector('input[name=only_final]');
+document.querySelectorAll('input[name=stars]').forEach(el => el.addEventListener('change', () => {
+  if (el.checked && finBox && finBox.checked) finBox.checked = false;
+}));
+if (finBox) finBox.addEventListener('change', () => {
+  if (finBox.checked) document.querySelectorAll('input[name=stars]').forEach(el => el.checked = false);
+});
+</script>
+{% endblock %}

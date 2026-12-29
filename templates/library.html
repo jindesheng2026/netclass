@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block title %}学习资料 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="tabs" style="max-width:460px">
+  <a class="tab on" href="{{ url_for('library') }}">试卷与资料</a>
+  <a class="tab" href="{{ url_for('library', tab='aids') }}">教辅 · 讲义（{{ '{:,}'.format(aid_total or 0) }}）</a>
+</div>
+
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="font-size:22px">学习资料{% if sz %} · {{ sz_cur_name }}{% endif %}</h1>
+    <p class="muted">全部来自 D 盘资料库，按年级和科目自动归类；带「可判分」标记的试卷能直接在线作答并自动批改。</p>
+  </div>
+  <div class="muted">共 {{ '{:,}'.format(total) }} 份 · 第 {{ page }}/{{ pages }} 页</div>
+</div>
+
+<div class="szsets">
+  <div class="szsets-hd">
+    <b>深圳专卷</b>
+    <span class="muted">中考真题只收「中考真题 / 历年深圳中考试卷」目录，其余三档按文件名归集；同名「原卷版」是空白卷、「解析版」带解析，各留一份</span>
+    {% if sz %}<a class="btn sm ghost" href="{{ url_for('library', stage=stage, grade=grade, subject=subject, q=kw) }}">取消筛选</a>{% endif %}
+  </div>
+  <div class="szsets-grid">
+    {% for k, t, d, w in sz_sets %}
+    <a class="szset {{ 'on' if sz==k }}" href="{{ url_for('library', sz=k, stage=stage, grade=grade, subject=subject, q=kw) }}">
+      <div class="szset-t">{{ t }}</div>
+      <div class="szset-d">{{ d }}</div>
+      <div class="szset-n">{{ '{:,}'.format(sz_counts[k] or 0) }} 份</div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+<form class="filterbar" method="get" action="{{ url_for('library') }}" style="margin-top:14px">
+  {% if sz %}<input type="hidden" name="sz" value="{{ sz }}">{% endif %}
+  <select name="stage">
+    <option value="">全学段</option>
+    {% for s in stages %}<option value="{{ s }}" {{ 'selected' if stage==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="grade">
+    <option value="">全年级</option>
+    {% for g in grades %}<option value="{{ g }}" {{ 'selected' if grade==g }}>{{ g }}</option>{% endfor %}
+  </select>
+  <select name="subject">
+    <option value="">全科目</option>
+    {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if subject==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="category">
+    <option value="">全部类型</option>
+    {% for c in categories %}<option value="{{ c }}" {{ 'selected' if category==c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <input type="text" name="q" value="{{ kw }}" placeholder="搜索：单元名 / 知识点 / 文件名">
+  <button class="btn primary" type="submit">筛选</button>
+  <a class="btn ghost" href="{{ url_for('library') }}">重置</a>
+  {% if u.role != 'student' %}
+    {% if show_internal %}
+      <a class="btn ghost" href="{{ url_for('library', internal=0) }}" style="border-color:#e0b252;color:#8a5a00">内部卷已显示 · 点此隐藏</a>
+    {% else %}
+      <a class="btn ghost" href="{{ url_for('library', internal=1) }}">内部卷（教研，不外发）</a>
+    {% endif %}
+  {% endif %}
+</form>
+
+<div class="grid g3" style="margin-top:16px">
+{% for r in rows %}
+  <div class="res-card">
+    <div class="name">{{ r.name[:62] }}
+      {% if r['is_answer_key'] %}<span class="badge" style="background:#fee2e2;color:#991b1b">答案卷 · 仅作答案对照</span>{% endif %}
+      {% if r['internal_only'] %}<span class="badge" style="background:#fff3d9;color:#8a5a00">内部</span>{% endif %}
+    </div>
+    <div class="meta">
+      {% if '深圳' in r.name %}<span class="badge" style="background:#eaf7ee;color:#12703a">深圳</span>{% endif %}
+      {% if r.year %}<span class="badge gray">{{ r.year }}</span>{% endif %}
+      {% if r.grade %}<span class="badge">{{ r.grade }}</span>{% endif %}
+      {% if r.subject %}<span class="badge blue">{{ r.subject }}</span>{% endif %}
+      <span class="badge gray">{{ r.category }}</span>
+      {% if r.edition %}<span class="badge gray">{{ r.edition }}</span>{% endif %}
+    </div>
+    <div class="meta">
+      {% if r.answer_count and r.answer_count >= 3 %}
+        <span class="badge green">可判分 {{ r.answer_count }} 题</span>
+      {% elif r.parse_status=='noanswer' %}
+        <span class="badge orange">已识别 {{ r.question_count }} 题 · 答案不可判</span>
+      {% elif r.parse_status=='scanned' %}
+        <span class="badge red">扫描版 · 仅下载</span>
+      {% elif r.parse_status=='failed' %}
+        <span class="badge red">解析失败</span>
+      {% elif r.parse_status=='notpaper' %}
+        <span class="badge" style="background:#f1f5f9;color:#64748b">非试卷 · 答题卡</span>
+      {% else %}
+        <span class="badge gray">{{ '未解析' }}</span>
+      {% endif %}
+      <span class="badge gray">{{ (r.size/1024)|round(0)|int }} KB</span>
+    </div>
+    <div class="foot">
+      <a class="btn sm" href="{{ url_for('paper', rid=r.id) }}">查看</a>
+      {% if r.answer_count and r.answer_count >= 3 %}
+      <form method="post" action="{{ url_for('start_paper', rid=r.id) }}" style="margin:0">
+        <button class="btn sm primary" type="submit">在线考试</button>
+      </form>
+      {% else %}
+      {% if u.role == 'teacher' or u.approved %}
+      <a class="btn sm" href="{{ url_for('download', rid=r.id) }}">下载原卷</a>
+      {% else %}
+      <span class="muted" style="font-size:12px">下载需老师开通</span>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+  <div class="card empty" style="grid-column:1/-1">没有找到匹配的资料，换个筛选条件试试。</div>
+{% endfor %}
+</div>
+
+<div class="pager">
+  {% if page>1 %}<a href="{{ url_for('library', stage=stage, grade=grade, subject=subject, category=category, q=kw, sz=sz, page=page-1) }}">上一页</a>{% endif %}
+  <span class="cur">{{ page }}</span>
+  <span>/ {{ pages }}</span>
+  {% if page<pages %}<a href="{{ url_for('library', stage=stage, grade=grade, subject=subject, category=category, q=kw, sz=sz, page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% endblock %}

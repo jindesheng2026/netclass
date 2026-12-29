@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AI金老师网校{% endblock %}</title>
+<meta name="description" content="{% block meta_desc %}AI金老师网校：小学、初中、高中全科讲义与试卷，百万道题库，支持在线考试、智能组卷与知识点漏洞分析。{% endblock %}">
+<meta name="keywords" content="{% block meta_kw %}AI金老师,金老师网校,网校,智能组卷,在线组卷,试卷下载,中小学题库,在线考试{% endblock %}">
+<meta name="robots" content="{% block robots %}index,follow{% endblock %}">
+<link rel="canonical" href="{% block canonical %}https://aijinlaoshi.com{{ request.path }}{% endblock %}">
+{% block head_extra %}{% endblock %}
+<script>
+/* 字号缩放：进页面先读记忆，避免首屏跳变（档位 90/100/115/130） */
+(function(){
+  try{
+    var z=parseFloat(localStorage.getItem('netclass_zoom'));
+    if(!(z>=80 && z<=160)) z=100;
+    document.documentElement.style.zoom=(z/100);
+  }catch(e){}
+})();
+</script>
+<link rel="stylesheet" href="{{ static_url('css/app.css') }}">
+<style>
+  /* 待复核灰标（D22）：不抢眼、不拦着用，只在题号旁边安静地挂一枚 */
+  .rq-tag{margin-left:6px;padding:1px 7px;font-size:11.5px;line-height:18px;border-radius:4px;
+    border:1px dashed #cbd5e1;background:#f8fafc;color:#94a3b8;cursor:pointer;
+    font-family:inherit;vertical-align:1px;transition:all .12s}
+  .rq-tag:hover{background:#eef3f8;color:#5b6b7d;border-style:solid}
+  .rq-tag.done{border-color:#d7e3d2;background:#f4f8f1;color:#8aa383;cursor:default}
+  .rq-mask{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;z-index:900;
+    align-items:center;justify-content:center}
+  .rq-mask.on{display:flex}
+  .rq-box{background:#fff;border-radius:10px;padding:18px 20px;width:min(420px,92vw);
+    box-shadow:0 12px 40px rgba(15,23,42,.22);font-size:14px}
+  .rq-box h3{margin:0 0 10px;font-size:16px}
+  .rq-kinds{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .rq-kinds button{font-size:12.5px;padding:5px 9px;border-radius:6px;border:1px solid #e2e8f0;
+    background:#fff;color:#475569;cursor:pointer}
+  .rq-kinds button.on{background:#1b41a8;border-color:#1b41a8;color:#fff}
+  .rq-box textarea{width:100%;box-sizing:border-box;min-height:70px;border:1px solid #e2e8f0;
+    border-radius:6px;padding:8px;font:13px/1.6 inherit;resize:vertical}
+  .rq-act{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+  .rq-act button{font-size:13.5px;padding:6px 16px;border-radius:6px;border:1px solid #e2e8f0;
+    background:#fff;cursor:pointer}
+  .rq-act .ok{background:#1b41a8;border-color:#1b41a8;color:#fff}
+  .rq-tip{color:#94a3b8;font-size:12px;margin-top:6px}
+  /* 题目图点击看原图（D665）：页面内缩略图看不清时按原分辨率放大 */
+  .q-img{cursor:zoom-in}
+  .qz-mask{position:fixed;inset:0;z-index:950;display:none;background:rgba(15,23,42,.82);
+    align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+  .qz-mask.on{display:flex}
+  .qz-mask img{display:block;max-width:96vw;max-height:92vh;width:auto;height:auto;
+    background:#fff;border-radius:6px;box-shadow:0 16px 48px rgba(0,0,0,.35)}
+  .qz-close{position:absolute;top:14px;right:20px;border:0;background:rgba(255,255,255,.9);
+    color:#1e293b;border-radius:50%;width:36px;height:36px;font-size:22px;line-height:1;cursor:pointer}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+{% if u %}
+{% set p = request.path %}
+{% set on_study = p=='/study' %}
+{% set on_lib = p.startswith('/library') or p.startswith('/paper') or p.startswith('/aids') %}
+{% set on_paper = (p.startswith('/practice') and navon!='challenge') or navon=='paper' %}
+{% set on_drill = p.startswith('/drill') or navon=='drill' %}
+{% set on_challenge = p.startswith('/challenge') or navon=='challenge' %}
+{% set on_calc = p.startswith('/calc') %}
+{% set on_topics = p.startswith('/topics') %}
+{% set train_on = on_drill or on_challenge or on_calc or on_topics %}
+{% set on_mistakes = p.startswith('/mistakes') %}
+{% set on_history = p.startswith('/history') or p.startswith('/result') %}
+{% set on_homework = p.startswith('/homework') %}
+{% set on_myplan = p.startswith('/myplan') %}
+{% set learn_on = on_mistakes or on_history or on_homework or on_myplan %}
+{% set on_plans = p.startswith('/plan') %}
+{% set on_teacher = p.startswith('/teacher') and not p.startswith('/teacher/users') %}
+{% set on_search = p.startswith('/search') %}
+{% set manage_on = on_plans or on_teacher or on_search %}
+{% set on_qc = p.startswith('/qc') %}
+{% set on_users = p.startswith('/teacher/users') %}
+{% set qc_on = on_qc or on_users %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('study') }}">
+    <span class="brand-mark">金</span>
+    <span class="brand-text">AI金老师网校<small>小学 · 初中 · 高中</small></span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a href="{{ url_for('study') }}" class="{{ 'on' if on_study }}" {% if on_study %}aria-current="page"{% endif %}>学习台</a>
+    <a href="{{ url_for('library') }}" class="{{ 'on' if on_lib }}" {% if on_lib %}aria-current="page"{% endif %}>学习资料</a>
+    <a href="{{ url_for('practice_build') }}" class="{{ 'on' if on_paper }}" {% if on_paper %}aria-current="page"{% endif %}>智能组卷</a>
+
+    <div class="nav-group {{ 'on' if train_on }}">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu-train">训练</button>
+      <div class="nav-menu" id="nav-menu-train">
+        <a href="{{ url_for('drill') }}" class="{{ 'on' if on_drill }}" {% if on_drill %}aria-current="page"{% endif %}>专项训练</a>
+        <a href="{{ url_for('challenge') }}" class="{{ 'on' if on_challenge }}" {% if on_challenge %}aria-current="page"{% endif %}>压轴题</a>
+        <a href="{{ url_for('calc') }}" class="{{ 'on' if on_calc }}" {% if on_calc %}aria-current="page"{% endif %}>计算训练</a>
+        <a href="{{ url_for('topics') }}" class="{{ 'on' if on_topics }}" {% if on_topics %}aria-current="page"{% endif %}>知识点</a>
+      </div>
+    </div>
+
+    <div class="nav-group {{ 'on' if learn_on }}">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu-learn">学情</button>
+      <div class="nav-menu" id="nav-menu-learn">
+        <a href="{{ url_for('mistakes') }}" class="{{ 'on' if on_mistakes }}" {% if on_mistakes %}aria-current="page"{% endif %}>错题本</a>
+        <a href="{{ url_for('history') }}" class="{{ 'on' if on_history }}" {% if on_history %}aria-current="page"{% endif %}>成绩单</a>
+        <a href="{{ url_for('homework') }}" class="{{ 'on' if on_homework }}" {% if on_homework %}aria-current="page"{% endif %}>作业</a>
+        {% if u.role!='teacher' %}
+        <a href="{{ url_for('myplan') }}" class="{{ 'on' if on_myplan }}" {% if on_myplan %}aria-current="page"{% endif %}>我的课程</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if u.role=='teacher' %}
+    <div class="nav-group {{ 'on' if manage_on }}">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu-manage">教学</button>
+      <div class="nav-menu" id="nav-menu-manage">
+        <a href="{{ url_for('plans') }}" class="{{ 'on' if on_plans }}" {% if on_plans %}aria-current="page"{% endif %}>培训计划</a>
+        <a href="{{ url_for('teacher') }}" class="{{ 'on' if on_teacher }}" {% if on_teacher %}aria-current="page"{% endif %}>题库·学员</a>
+        <a href="{{ url_for('q_search') }}" class="{{ 'on' if on_search }}" {% if on_search %}aria-current="page"{% endif %}>搜题</a>
+      </div>
+    </div>
+    <div class="nav-group {{ 'on' if qc_on }}">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu-qc">质控</button>
+      <div class="nav-menu" id="nav-menu-qc">
+        <a href="{{ url_for('qc_dashboard') }}" class="{{ 'on' if on_qc }}" {% if on_qc %}aria-current="page"{% endif %}>质检</a>
+        <a href="{{ url_for('qc_conflicts') }}">答案裁决</a>
+        <a href="{{ url_for('qc_volumes') }}">卷级体检</a>
+        <a href="{{ url_for('qc_coverage') }}">覆盖度指标</a>
+        <a href="{{ url_for('qc_scans') }}">扫描件清单</a>
+        <a href="{{ url_for('qc_formula_map') }}">公式词典</a>
+        <a href="{{ url_for('rk.teacher_users') }}" class="{{ 'on' if on_users }}" {% if on_users %}aria-current="page"{% endif %}>账号审核</a>
+      </div>
+    </div>
+    {% endif %}
+  </nav>
+  <div class="userbox">
+    <span class="avatar">{{ u.name[:1] }}</span>
+    <span class="uname">{{ u.name }}{% if u.role=='teacher' %}<em>老师</em>{% elif u.grade %}<em>{{ u.grade }}</em>{% endif %}</span>
+    <a class="acct {{ 'on' if p.startswith('/account') }}" href="{{ url_for('account') }}">改密码</a>
+    <div class="fs-cog">
+      <button type="button" id="fs-toggle" class="fs-cog-btn" title="字号设置" aria-label="字号设置" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+    <a class="logout" href="{{ url_for('logout') }}">退出</a>
+  </div>
+</header>
+{% endif %}
+<div class="flash-wrap">
+{% with msgs = get_flashed_messages() %}
+  {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
+{% endwith %}
+</div>
+<main id="main" class="{% block mainclass %}page{% endblock %}">
+{% block body %}{% endblock %}
+</main>
+{% if u and u.role=='teacher' %}
+<div id="rq-mask" class="rq-mask">
+  <div class="rq-box">
+    <h3>报错 · 题目 #<span id="rq-qid"></span></h3>
+    <div class="rq-kinds">
+      <button type="button" data-k="stem">题干有错</button>
+      <button type="button" data-k="ans">答案有错</button>
+      <button type="button" data-k="ana">解析有错</button>
+      <button type="button" data-k="img">图片有错</button>
+      <button type="button" data-k="opt">选项有错</button>
+      <button type="button" data-k="dup">重复题</button>
+      <button type="button" data-k="other">其他</button>
+    </div>
+    <textarea placeholder="补充一句：错在哪儿（可不填）。例如「第(2)问答案应是 3，写成 5」"></textarea>
+    <div class="rq-tip">提交后自动进质检页的「报错目录」，不用再单独记。</div>
+    <div class="rq-act">
+      <button type="button" id="rq-cancel">取消</button>
+      <button type="button" id="rq-send" class="ok">提交</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+<script>
+/* CSRF：给所有同源写请求自动带上令牌头，fetch 一处兜底，不用改每个调用点 */
+(function(){
+  var tok={{ csrf_token()|tojson }};
+  var raw=window.fetch;
+  window.fetch=function(input,init){
+    init=init||{};
+    var method=(init.method||(input&&input.method)||'GET').toUpperCase();
+    if(method==='GET'||method==='HEAD'||method==='OPTIONS') return raw.apply(window,arguments);
+    var h=init.headers;
+    if(!h){ h={'X-CSRF-Token':tok}; }
+    else if(h instanceof Headers){ h.set('X-CSRF-Token',tok); }
+    else if(Array.isArray(h)){ h.push(['X-CSRF-Token',tok]); }
+    else { h=Object.assign({},h,{'X-CSRF-Token':tok}); }
+    init.headers=h;
+    return raw.call(window,input,init);
+  };
+})();
+</script>
+<script>
+/* 主导航下拉（自定义 disclosure，不用原生 details）：互斥展开、选完/点别处/Esc 自动收起 */
+(function(){
+  var groups=[].slice.call(document.querySelectorAll('.nav-group'));
+  if(!groups.length) return;
+  function setOpen(g,on){
+    g.classList.toggle('open',on);
+    var b=g.querySelector('.nav-toggle');
+    if(b) b.setAttribute('aria-expanded',on?'true':'false');
+  }
+  function closeAll(except){ groups.forEach(function(g){ if(g!==except) setOpen(g,false); }); }
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    var btn=t.closest ? t.closest('.nav-toggle') : null;
+    if(btn){
+      var g=btn.closest('.nav-group');
+      var on=!g.classList.contains('open');
+      closeAll(g);                       /* 同一时刻只开一个组 */
+      setOpen(g,on);
+      return;
+    }
+    if(t.closest && t.closest('.nav-menu a')){ closeAll(); return; }  /* 选中菜单项 → 立刻收 */
+    if(!(t.closest && t.closest('.nav-group'))) closeAll();           /* 点页面别处 → 收 */
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Escape') return;
+    var opened=groups.filter(function(g){ return g.classList.contains('open'); });
+    if(!opened.length) return;
+    closeAll();
+    var b=opened[0].querySelector('.nav-toggle');
+    if(b) b.focus();
+  });
+})();
+</script>
+<script>
+/* 表格在窄屏包一层横向滚动容器，避免列被压成竖字 */
+(function(){
+  function wrap(){
+    var ts=document.querySelectorAll('table');
+    for(var i=0;i<ts.length;i++){
+      var t=ts[i];
+      if(t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('tbl-wrap')) continue;
+      var w=document.createElement('div'); w.className='tbl-wrap';
+      t.parentNode.insertBefore(w,t); w.appendChild(t);
+      if(w.scrollWidth > w.clientWidth + 4 && !w.parentNode.querySelector('.tbl-hint')){
+        var h=document.createElement('div'); h.className='tbl-hint';
+        h.textContent='左右滑动查看全部列 →';
+        w.parentNode.insertBefore(h, w.nextSibling);
+      }
+    }
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',wrap); else wrap();
+})();
+/* 页内确认框：凡带 data-confirm 的表单（或按钮）都用它，不依赖浏览器原生 confirm */
+(function(){
+  var mask=null, msgEl=null, pending=null, lastFocus=null;
+  function build(){
+    mask=document.createElement('div');
+    mask.className='cf-mask';
+    mask.innerHTML='<div class="cf-box" role="dialog" aria-modal="true" aria-labelledby="cfMsg">'
+      +'<div class="cf-msg" id="cfMsg"></div>'
+      +'<div class="cf-btns"><button type="button" class="btn ghost cf-no">取消</button>'
+      +'<button type="button" class="btn primary cf-yes">确定</button></div></div>';
+    document.body.appendChild(mask);
+    msgEl=mask.querySelector('.cf-msg');
+    mask.querySelector('.cf-no').addEventListener('click', close);
+    mask.querySelector('.cf-yes').addEventListener('click', function(){
+      var f=pending; pending=null; close();
+      if(!f) return;
+      if(f.dataset && f.dataset.ajax){ ajaxSubmit(f); return; }
+      try{ HTMLFormElement.prototype.submit.call(f); }catch(e){ f.submit(); }
+    });
+    mask.addEventListener('click', function(e){ if(e.target===mask) close(); });
+    document.addEventListener('keydown', function(e){
+      if(!mask || !mask.classList.contains('on')) return;
+      if(e.key==='Escape'){ close(); return; }
+      /* 焦点陷阱：Tab 只在「取消 / 确定」间循环，不跑到弹窗背后的页面 */
+      if(e.key==='Tab'){
+        var bs=[mask.querySelector('.cf-no'), mask.querySelector('.cf-yes')];
+        var i=bs.indexOf(document.activeElement);
+        if(i<0){ e.preventDefault(); bs[0].focus(); }
+        else if(e.shiftKey && i===0){ e.preventDefault(); bs[1].focus(); }
+        else if(!e.shiftKey && i===1){ e.preventDefault(); bs[0].focus(); }
+      }
+    });
+  }
+  /* 带 data-ajax 的表单：确认后当场提交，成功就把这一行摘掉、更新计数，不整页刷新 */
+  function ajaxSubmit(f){
+    var btn=f.querySelector('button[type=submit]');
+    var old=btn?btn.textContent:'';
+    if(btn){ btn.disabled=true; btn.textContent='处理中…'; }
+    fetch(f.action,{method:'POST',credentials:'same-origin',
+                    headers:{'X-Requested-With':'fetch'},body:new FormData(f)})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){
+        var row=f.closest('[data-draft-row]');
+        if(row){ row.style.transition='opacity .15s'; row.style.opacity='0';
+                 setTimeout(function(){ row.remove(); syncDraftCount(); },150); }
+        else { syncDraftCount(); }
+      })
+      .catch(function(){
+        if(btn){ btn.disabled=false; btn.textContent=old; }
+        f.removeAttribute('data-ajax');           /* 退回整页提交，保证一定删得掉 */
+        try{ HTMLFormElement.prototype.submit.call(f); }catch(e){ f.submit(); }
+      });
+  }
+  function syncDraftCount(){
+    var box=document.getElementById('draft-box');
+    if(!box) return;
+    var n=box.querySelectorAll('[data-draft-row]').length;
+    var el=document.getElementById('draft-n');
+    if(el) el.textContent=n;
+    if(!n) box.remove();
+  }
+  function close(){
+    if(mask) mask.classList.remove('on');
+    pending=null;
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+    lastFocus=null;
+  }
+  function ask(msg, form){
+    if(!mask) build();
+    lastFocus=document.activeElement;
+    msgEl.textContent=msg; pending=form; mask.classList.add('on');
+    var y=mask.querySelector('.cf-yes'); if(y) y.focus();
+  }
+  document.addEventListener('submit', function(e){
+    var f=e.target;
+    if(!f.dataset || !f.dataset.confirm) return;
+    e.preventDefault();
+    ask(f.dataset.confirm, f);
+  }, true);
+  document.addEventListener('click', function(e){
+    var b=e.target.closest ? e.target.closest('button[data-confirm]') : null;
+    if(!b) return;
+    if(!b.form) return;
+    e.preventDefault();
+    ask(b.dataset.confirm, b.form);
+  });
+})();
+</script>
+<script>
+/* 一键报错（D22）：点「待复核」→ 选毛病 → 提交，进 q_report，自动出现在质检页的报错目录 */
+window.rqOpen = function(btn){
+  if(btn.classList.contains('done')) return;
+  var m=document.getElementById('rq-mask');
+  m.querySelector('#rq-qid').textContent=btn.dataset.qid;
+  m.querySelector('textarea').value='';
+  var ks=m.querySelectorAll('.rq-kinds button');
+  for(var i=0;i<ks.length;i++) ks[i].classList.remove('on');
+  ks[0].classList.add('on');
+  m.classList.add('on');
+  m.dataset.qid=btn.dataset.qid; m._btn=btn;
+};
+(function(){
+  var m=document.getElementById('rq-mask');
+  if(!m) return;
+  var kinds=m.querySelectorAll('.rq-kinds button');
+  for(var i=0;i<kinds.length;i++){
+    kinds[i].addEventListener('click',function(){
+      for(var j=0;j<kinds.length;j++) kinds[j].classList.remove('on');
+      this.classList.add('on');
+    });
+  }
+  m.querySelector('#rq-cancel').addEventListener('click',function(){ m.classList.remove('on'); });
+  m.querySelector('#rq-send').addEventListener('click',function(){
+    var k=m.querySelector('.rq-kinds button.on');
+    var fd=new FormData();
+    fd.append('qid',m.dataset.qid);
+    fd.append('kind',k?k.dataset.k:'other');
+    fd.append('note',m.querySelector('textarea').value);
+    var self=this; self.disabled=true;
+    fetch('/api/qreport',{method:'POST',body:fd,headers:{'X-Requested-With':'fetch'}})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        self.disabled=false;
+        if(d.ok){
+          var b=m._btn; b.textContent='已报'; b.classList.add('done');
+          m.classList.remove('on');
+          var t=document.createElement('div');
+          t.className='flash'; t.textContent=d.msg+'，可以继续讲评';
+          document.querySelector('.flash-wrap').appendChild(t);
+          setTimeout(function(){ t.remove(); },2600);
+        }else{ alert(d.msg||'提交失败'); }
+      })
+      .catch(function(){ self.disabled=false; alert('提交失败，稍后再试'); });
+  });
+})();
+</script>
+<script>
+/* 题目图点击看原图（D665）：图在卷面里被缩到 300px 看不清时放大到原始分辨率 */
+(function(){
+  var mask=null, last=null;
+  function build(){
+    mask=document.createElement('div');
+    mask.className='qz-mask';
+    mask.setAttribute('role','dialog');
+    mask.setAttribute('aria-modal','true');
+    mask.setAttribute('aria-label','题目大图');
+    var btn=document.createElement('button');
+    btn.type='button'; btn.className='qz-close'; btn.textContent='×';
+    btn.setAttribute('aria-label','关闭大图');
+    var img=document.createElement('img');
+    mask.appendChild(img); mask.appendChild(btn);
+    document.body.appendChild(mask);
+    btn.addEventListener('click',close);
+    mask.addEventListener('click',function(e){ if(e.target===mask) close(); });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape' && mask.classList.contains('on')) close(); });
+  }
+  function close(){
+    if(!mask) return;
+    mask.classList.remove('on');
+    var im=mask.querySelector('img'); im.removeAttribute('src');
+    if(last && last.focus){ try{ last.focus(); }catch(e){} }
+    last=null;
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(!t || !t.closest) return;
+    var im=t.closest('img.q-img');
+    if(!im || im.closest('a,button')) return;
+    if(!mask) build();
+    last=document.activeElement;
+    mask.querySelector('img').src=im.currentSrc||im.src;
+    mask.querySelector('img').alt=im.alt||'题目大图';
+    mask.classList.add('on');
+    mask.querySelector('.qz-close').focus();
+  }, true);
+})();
+</script>
+<style>
+/* 字号设置：导航栏齿轮按钮 + 下拉面板 */
+.fs-cog{position:relative;display:inline-flex;align-items:center}
+.fs-cog-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
+  border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:8px;cursor:pointer}
+.fs-cog-btn:hover{background:var(--brand-l);color:var(--brand-d)}
+.fs-cog-btn svg{width:18px;height:18px}
+.fs-panel{position:fixed;z-index:9999;display:flex;align-items:center;gap:6px;
+  background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px 8px;white-space:nowrap}
+.fs-panel[hidden]{display:none}
+.fs-panel button{display:inline-flex;align-items:center;gap:5px;font-size:15px;line-height:1;padding:7px 10px;
+  border:1px solid var(--line);background:#f8fafc;color:var(--ink2);border-radius:8px;cursor:pointer;font-family:inherit}
+.fs-panel button:hover:not(:disabled){background:var(--brand-l);color:var(--brand-d)}
+.fs-panel button:disabled{opacity:.4;cursor:default}
+#fs-val{font-size:12.5px;color:var(--ink2);min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+</style>
+<div id="fs-panel" class="fs-panel" hidden>
+  <button type="button" id="fs-out" title="减小字号" aria-label="减小字号">A−</button>
+  <span id="fs-val" title="当前字号比例">100%</span>
+  <button type="button" id="fs-in" title="增大字号" aria-label="增大字号">A+</button>
+</div>
+<script>
+/* 字号档位：90 / 100 / 115 / 130，记忆在 localStorage，跨页保持；齿轮点开下拉面板 */
+(function(){
+  var STEPS=[90,100,115,130], KEY='netclass_zoom';
+  var toggle=document.getElementById('fs-toggle'), panel=document.getElementById('fs-panel'),
+      out=document.getElementById('fs-out'), inc=document.getElementById('fs-in'),
+      val=document.getElementById('fs-val');
+  if(!toggle||!panel||!out||!inc||!val) return;
+  function cur(){ var z=parseFloat(localStorage.getItem(KEY)); var i=STEPS.indexOf(z); return i<0?1:i; }
+  function apply(i){
+    var z=STEPS[i];
+    document.documentElement.style.zoom=(z/100);
+    val.textContent=z+'%';
+    try{ localStorage.setItem(KEY,String(z)); }catch(e){}
+    out.disabled=(i===0); inc.disabled=(i===STEPS.length-1);
+  }
+  function setPanel(on){
+    panel.hidden=!on;
+    if(on){
+      var r=toggle.getBoundingClientRect();
+      panel.style.top=(r.bottom+8)+'px';
+      panel.style.left=Math.max(8,r.right-panel.offsetWidth)+'px';
+    }
+    toggle.setAttribute('aria-expanded',on?'true':'false');
+  }
+  toggle.addEventListener('click',function(e){ e.stopPropagation(); setPanel(panel.hidden); });
+  out.addEventListener('click',function(){ apply(Math.max(0,cur()-1)); });
+  inc.addEventListener('click',function(){ apply(Math.min(STEPS.length-1,cur()+1)); });
+  document.addEventListener('click',function(e){
+    if(!panel.contains(e.target) && !toggle.contains(e.target)) setPanel(false);
+  });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setPanel(false); });
+  apply(cur());
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

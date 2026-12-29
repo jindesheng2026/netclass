@@ -1,0 +1,89 @@
+# ============================================================
+# 金老师网校 · Git 忽略规则（仅提交站点源码，不含题库数据）
+# ============================================================
+
+# ---- 运行数据 / 题库内容 / 站点产物（整体不入库）----
+data/
+home/
+scratch/
+.scratch/
+.workbuddy/
+.venv_vl/
+_backup_worker_*/
+__pycache__/
+tools/_archive/
+tools/bdpan/
+tools/bdpan_kit/
+static/fang/
+
+# ---- Python 缓存与备份 ----
+*.py[cod]
+*.bak
+*.bak_*
+*.old
+*.orig
+
+# ---- 日志 ----
+*.log
+
+# ---- 数据库 / 密钥 / 令牌 / 会话 ----
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+*token*
+tunnel_url*
+secret.key
+secret.key.*
+
+# ---- 二进制 / 安装包 / 压缩包 ----
+*.exe
+*.dll
+*.so
+*.dylib
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.tgz
+*.jar
+*.whl
+*.msi
+*.msix
+
+# ---- 文档 / 表格产物（题库内容、说明文档原件、截图）----
+*.pdf
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.csv
+
+# ---- 根目录散落的生成结果（json / txt / html / 图片）----
+# templates/ 下的 html 模板不在此列，正常入库
+/*.json
+/*.txt
+/*.html
+/*.png
+/*.jpg
+/*.jpeg
+/*.gif
+/*.webp
+/*.wmf
+/*.emf
+/*.bmp
+/tools/*.json
+/tools/*.txt
+/tools/*.html
+/tools/*.png
+/tools/*.jpg
+
+# ---- 编辑器 / 系统杂项 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

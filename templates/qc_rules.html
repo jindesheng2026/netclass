@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}问题标签汇总 · 登记规则 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <h1 style="font-size:19px;margin:0">问题标签汇总 → 登记成规则</h1>
+    <a class="btn sm ghost" href="{{ url_for('qc_inspect') }}">← 回检查台</a>
+  </div>
+  <p class="muted" style="margin:8px 0 0;font-size:13px">
+    逐题检查时打的标签会汇总到这里。给某一类一个编码（M01、M02…）登记进台账后，就能在检查页按这一整类逐题过、
+    也能按规则批量处置（出池 / 补选项），新解析进来的卷再由入库闸门挡一遍。
+  </p>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <table style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead><tr class="muted" style="text-align:left">
+      <th style="padding:6px 4px">标签</th><th>题数</th><th>其中已出池</th><th>登记为</th><th>处置口径</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for x in rows %}
+      <tr style="border-top:1px solid #f1f5f9">
+        <td style="padding:8px 4px"><b>{{ MANUAL_TAG_MAP.get(x.tag, x.tag) }}</b><br><span class="muted" style="font-size:11px">{{ x.tag }}</span></td>
+        <td>{{ x.n }}</td>
+        <td class="muted">{{ x.out or 0 }}</td>
+        <td colspan="3">
+          <form method="post" action="{{ url_for('qc_inspect_rule_make') }}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <input type="hidden" name="tag" value="{{ x.tag }}">
+            <input name="code" placeholder="M01" style="width:70px;font-size:13px;padding:5px 8px;border:1px solid #dbe3ec;border-radius:5px">
+            <input name="policy" placeholder="处置口径，例如：核对原卷后能补就补，补不了出池"
+                   style="flex:1;min-width:260px;font-size:13px;padding:5px 8px;border:1px solid #dbe3ec;border-radius:5px">
+            <button class="btn sm" type="submit">登记进台账</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if not rows %}<p class="muted">还没有打过标签。先去检查台逐题过一遍。</p>{% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="font-size:16px;margin:0 0 8px">台账现状</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for g in regs %}
+      <a class="btn sm ghost" href="{{ url_for('qc_review', code=g.code) }}">{{ g.code }} {{ g.name }}
+        {% if g.last_count %}<span class="muted">({{ g.last_count }})</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

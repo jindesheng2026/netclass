@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block title %}{{ p.title }} · 培训计划{% endblock %}
+{% block body %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div>
+      <h1 style="font-size:20px">{{ p.title }}</h1>
+      <p class="muted" style="margin:4px 0 0">
+        学员：<b>{{ s.name if s else '—' }}</b> ｜ {{ p.stage }}{% if p.grade %} · {{ p.grade }}{% endif %}{% if p.subject %} · {{ p.subject }}{% endif %}
+        ｜ 开始 {{ p.start_date or '—' }}
+      </p>
+      <form method="post" style="margin:6px 0 0;display:flex;gap:6px;align-items:center">
+        <input type="hidden" name="action" value="attend">
+        <span class="muted" style="font-size:13px">培训状态</span>
+        <select name="attend" onchange="this.form.submit()" style="padding:3px 8px;font-size:13px;border-radius:6px;border:1px solid #dbe3f2">
+          {% for v in ['参加','已完成','未参加'] %}
+          <option {{ 'selected' if (p.attend or '参加')==v }}>{{ v }}</option>
+          {% endfor %}
+        </select>
+        <span class="hint" style="margin:0">默认「参加」；没来上课/没完成培训选「未参加」</span>
+      </form>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="{{ url_for('plan_calendar') }}">排课日历</a>
+      <a class="btn ghost" href="{{ url_for('plans') }}">返回计划列表</a>
+      {% if p.status=='closed' %}
+      <form method="post"><input type="hidden" name="action" value="reopen"><button class="btn" type="submit">重新激活</button></form>
+      {% else %}
+      <form method="post"><input type="hidden" name="action" value="close"><button class="btn ghost" type="submit">结束计划</button></form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="grid g5" style="margin-top:14px">
+    <div class="stat"><div class="k">已上课时</div><div class="v">{{ p.done }}<small>/{{ p.total_lessons|int }}</small></div></div>
+    <div class="stat"><div class="k">剩余课时</div><div class="v">{{ p.left }}<small>课时</small></div></div>
+    <div class="stat"><div class="k">应收</div><div class="v">{{ '{:,.0f}'.format(p.due) }}<small>元</small></div></div>
+    <div class="stat"><div class="k">已收</div><div class="v" style="color:#1b6b3a">{{ '{:,.0f}'.format(p.paid) }}<small>元</small></div></div>
+    <div class="stat"><div class="k">待收</div><div class="v" style="color:{{ '#b3261e' if p.owe>0 else '#1b6b3a' }}">{{ '{:,.0f}'.format(p.owe) }}<small>元</small></div></div>
+  </div>
+  <p class="hint">每次课 {{ p.price|int }} 元；上课登记时自动按「课时 × 单价」算应收。</p>
+</div>
+
+<div class="grid g3" style="margin-top:14px">
+  <div class="card">
+    <div class="section-title" style="margin-top:0"><h2>登记上课</h2></div>
+    <form method="post">
+      <input type="hidden" name="action" value="lesson">
+      <label>日期<input type="date" name="date" value="{{ today }}"></label>
+      <label style="margin-top:8px">课时<input type="number" name="hours" step="0.5" value="2" min="0.5"></label>
+      <label style="margin-top:8px">内容/备注<input name="note" placeholder="如：一次函数图像"></label>
+      <label class="muted" style="display:flex;gap:6px;align-items:center;margin-top:8px;white-space:nowrap">
+        <input type="checkbox" name="pay_now" value="1"> 同时收款（默认按本次应收）
+      </label>
+      <button class="btn primary block" type="submit" style="margin-top:10px">登记这一节课</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0"><h2>收 / 退费</h2></div>
+    <form method="post">
+      <input type="hidden" name="action" value="payment">
+      <label>日期<input type="date" name="date" value="{{ today }}"></label>
+      <label style="margin-top:8px">金额<input type="number" name="amount" step="10" placeholder="如 4000"></label>
+      <label style="margin-top:8px">备注<input name="note" placeholder="如：微信转账 / 现金"></label>
+      <button class="btn primary block" type="submit" style="margin-top:10px">登记收款</button>
+    </form>
+    <form method="post" style="margin-top:10px;border-top:1px dashed #e6ebf4;padding-top:10px">
+      <input type="hidden" name="action" value="refund">
+      <div style="display:flex;gap:8px">
+        <input type="number" name="amount" step="10" placeholder="退费金额" style="flex:1">
+        <button class="btn ghost" type="submit">退费</button>
+      </div>
+    </form>
+    <form method="post" style="margin-top:10px">
+      <input type="hidden" name="action" value="adjust">
+      <div style="display:flex;gap:8px">
+        <input type="number" name="amount" step="10" placeholder="调整应收（可负）" style="flex:1">
+        <button class="btn ghost" type="submit">调整</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0"><h2>费用口径</h2></div>
+    <p class="muted" style="line-height:1.8">
+      应收 = 已上课时 × 单价 ＋ 手工调整<br>
+      已收 = 收款 － 退费<br>
+      待收 = 应收 － 已收<br>
+      小学 300 / 初中 400 / 高中 800，按每次课计。
+    </p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>修改计划</h2><span class="muted">改课时、单价、科目、开课日期都在这</span></div>
+  <form method="post" style="display:grid;grid-template-columns:1.6fr .9fr .9fr .8fr .8fr 1fr 1.6fr auto;gap:10px;align-items:end">
+    <input type="hidden" name="action" value="edit">
+    <label>计划名称<input name="title" value="{{ p.title }}" required></label>
+    <label>科目
+      <select name="subject">
+        {% for x in ['数学','物理','化学','语文','英语'] %}
+        <option {{ 'selected' if (p.subject or '')==x }}>{{ x }}</option>
+        {% endfor %}
+        {% if p.subject and p.subject not in ['数学','物理','化学','语文','英语'] %}
+        <option selected>{{ p.subject }}</option>{% endif %}
+      </select>
+    </label>
+    <label>年级
+      <select name="grade">
+        {% for g in ['一年级','二年级','三年级','四年级','五年级','六年级','七年级','八年级','九年级','高一','高二','高三'] %}
+        <option {{ 'selected' if (p.grade or '')==g }}>{{ g }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>总课时<input type="number" name="total_lessons" step="0.5" min="0" value="{{ p.total_lessons|int }}"></label>
+    <label>每次单价<input type="number" name="price" step="10" min="0" value="{{ p.price|int }}"></label>
+    <label>开课日期<input type="date" name="start_date" value="{{ p.start_date or '' }}"></label>
+    <label>备注<input name="note" value="{{ p.note or '' }}" placeholder="如：每周三、六上课"></label>
+    <div><button class="btn primary block" type="submit">保存修改</button></div>
+  </form>
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:center">
+    <p class="hint" style="margin:0">单价改了只影响之后登记的上课应收，已经记过的流水金额不变；课时改小到低于已上课时不会自动退费，要退请用上面的「退费」登记。</p>
+    <form method="post" data-confirm="确定删除这个计划？该计划的上课、收款流水和排课时段会一并删除，不能恢复。">
+      <input type="hidden" name="action" value="delete">
+      <button class="btn bad sm" type="submit">删除计划</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>每周固定上课时间</h2><span class="muted">共 {{ sched|length }} 个</span></div>
+  {% if sched %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for x in sched %}
+    <span class="badge blue" style="padding:4px 10px">{{ week_names[x.weekday-1] }} {{ x.start_time }} · {{ x.hours }} 课时{% if x.note %} · {{ x.note }}{% endif %}</span>
+    {% endfor %}
+  </div>
+  <p class="hint">这些时段在「排课日历」里增删；到点上课在日历上点「✓ 上课」就会记到下面的明细流水。</p>
+  {% else %}
+  <div class="empty" style="padding:18px">还没排固定时间，去 <a href="{{ url_for('plan_calendar') }}">排课日历</a> 设一下（比如每周三 16:00、周六 09:00）。</div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0"><h2>明细流水</h2><span class="muted">共 {{ recs|length }} 条</span></div>
+  {% if recs %}
+  <table>
+    <thead><tr><th>日期</th><th>类型</th><th>课时</th><th>金额</th><th>备注</th></tr></thead>
+    <tbody>
+    {% for r in recs %}
+    <tr>
+      <td>{{ r.date }}</td>
+      <td>
+        {% if r.kind=='lesson' %}<span class="badge blue">上课</span>
+        {% elif r.kind=='payment' %}<span class="badge green">收款</span>
+        {% elif r.kind=='refund' %}<span class="badge orange">退费</span>
+        {% else %}<span class="badge">调整</span>{% endif %}
+      </td>
+      <td>{{ r.hours or '—' }}</td>
+      <td style="color:{{ '#b3261e' if r.kind=='refund' else '' }}">{{ '{:,.2f}'.format(r.amount or 0) }}</td>
+      <td class="muted">{{ r.note or '' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">还没有流水，先登记一次上课或收款。</div>{% endif %}
+</div>
+{% endblock %}

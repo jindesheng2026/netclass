@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}搜题 · AI金老师网校{% endblock %}
+{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="font-size:22px">题库搜题</h1>
+    <p class="muted">按题干关键词找题：给出题号、题型、分值、来源卷，点题号看全文。关键词 3 字及以上优先走全文索引，2 字及以下自动精确匹配。</p>
+  </div>
+  {% if kw and not err %}<div class="muted">「{{ kw }}」命中 {{ '{:,}'.format(total) }} 道{% if total %} · 第 {{ page }}/{{ pages }} 页 · {{ '%.2f'|format(took) }} 秒{% endif %}</div>{% endif %}
+</div>
+
+<form class="filterbar" method="get" action="{{ url_for('q_search') }}" style="margin-top:14px">
+  <input type="search" name="kw" value="{{ kw }}" placeholder="题干关键词，至少两个字，如 摩擦力 / 欧姆定律"
+         style="min-width:300px;padding:8px 10px;border:1px solid #d6dbe6;border-radius:8px">
+  <select name="subject">
+    <option value="">全科目</option>
+    {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if subject==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="grade">
+    <option value="">全年级</option>
+    {% for g in grades %}<option value="{{ g }}" {{ 'selected' if grade==g }}>{{ g }}</option>{% endfor %}
+  </select>
+  <select name="kind">
+    <option value="">全部题型</option>
+    <option value="choice" {{ 'selected' if kind=='choice' }}>选择题（含多选）</option>
+    <option value="fill" {{ 'selected' if kind=='fill' }}>填空题（含判断）</option>
+    <option value="calc" {{ 'selected' if kind=='calc' }}>计算题</option>
+    <option value="solve" {{ 'selected' if kind=='solve' }}>解答题</option>
+  </select>
+  <select name="sub" title="解答题细分：物理 作图/实验/计算/科普，化学 科普阅读/实验探究/工艺流程/综合计算">
+    <option value="">全部细分</option>
+    {% for s in ('作图','实验','计算','科普','科普阅读','实验探究','工艺流程','综合计算') %}<option value="{{ s }}" {{ 'selected' if sub==s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <button class="btn primary" type="submit">搜题</button>
+</form>
+
+{% if err %}<p class="hint" style="margin-top:10px">{{ err }}</p>{% endif %}
+
+{% if hits %}
+<div class="card" style="margin-top:14px;padding:4px 16px">
+  {% for h in hits %}
+  <div style="padding:14px 0;border-bottom:1px solid #eef1f6">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <a href="{{ url_for('q_view', qid=h.id) }}" style="font-family:Consolas,monospace;{{ 'color:#94a3b8' if not h.has_answer else 'color:#1b41a8' }};font-weight:600">#{{ h.id }}</a>
+      <span class="badge blue">{{ h.kind_label }}</span>
+      <span class="badge gray">{{ h.subject or '—' }}</span>
+      <span class="badge">{{ h.grade or h.stage or '—' }}</span>
+      <span class="badge gray">{{ '%g'|format(h.score or 0) }} 分</span>
+      {% if not h.has_answer %}<span class="badge" style="background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0">待补答案</span>{% endif %}
+      <span class="muted" style="font-size:12px">{{ (h.name or '')[:46] }}</span>
+    </div>
+    <div style="margin-top:8px;font-size:14px;line-height:1.8">{{ h.snippet }}</div>
+    <div style="margin-top:6px">
+      <a class="btn sm ghost" href="{{ url_for('q_view', qid=h.id) }}">看这道题</a>
+      <a class="btn sm ghost" href="{{ url_for('paper', rid=h.rid) }}">看原卷</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="pager" style="margin-top:14px">
+  {% if page > 1 %}<a href="{{ url_for('q_search', kw=kw, subject=subject, grade=grade, kind=kind, sub=sub, page=page-1) }}">上一页</a>{% endif %}
+  <span class="cur">{{ page }}</span>
+  <span>/ {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('q_search', kw=kw, subject=subject, grade=grade, kind=kind, sub=sub, page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% elif kw and not err %}
+<p class="hint" style="margin-top:14px">没搜到含「{{ kw }}」的题。换个词试试，或者去掉科目/年级限制。</p>
+{% endif %}
+
+<style>mark{background:#fff2b8;color:inherit;padding:0 1px;border-radius:2px}</style>
+{% endblock %}

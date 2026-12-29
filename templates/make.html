@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+{% block title %}整套试卷生成 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:22px">整套试卷生成</h1>
+  <p class="muted">先选城市，自动带出该市初中数学用的教材版本（拿不准就按城市默认）；版本、难度都能自己改。
+     抽题只用「有答案、选项正常、题干不缺条件」的题，同一套里不重题。</p>
+  {% if mode == 'user' %}
+  <p class="hint">已开通账号 {{ c.code }} · 今天还可生成 <b>{{ left }}</b> 套（每天上限 {{ c.quota }} 套）</p>
+  {% else %}
+  <p class="hint">卡券码 {{ c.code }} · 本码还可生成 <b>{{ left }}</b> 套</p>
+  {% endif %}
+
+  {% if hist %}
+  <div class="card" style="background:#f7f9ff;border-color:#d7e2fb;margin:10px 0 4px;padding:12px 14px">
+    <b style="font-size:14px">我生成过的卷（{{ hist|length }} 批）</b>
+    <div style="margin-top:6px;font-size:13px;line-height:1.9">
+      {% for b in hist %}
+      <div>
+        {{ b.created_at[:16] }} · {{ b.grade }}{{ b.term }} · {{ b.npapers }} 份
+        <a href="{{ url_for('rk.batch', bid=b.id) }}">查看 / 下载</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if left <= 0 %}
+  <div class="card" style="background:#fff7f4;border-color:#f3d6cc;padding:14px;margin:10px 0">
+    <b>这个{{ '账号' if mode == 'user' else '卡密' }}今天/总共的次数已经用完。</b>
+    <p class="muted" style="margin:6px 0 0">上面的卷还能随时下载。需要更多套数，加老师微信 <b>18676788150</b>；
+      有别的卡密可以 <a href="{{ url_for('rk.redeem') }}">换一个卡密</a>。</p>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('rk.make_go') }}" class="form-grid"
+        style="max-width:780px;margin-top:14px{% if left <= 0 %};display:none{% endif %}" id="mkform">
+    <div class="row2">
+      <label>学生所在城市
+        <select name="city" id="city">
+          {% for prov, cs in cities %}
+          <optgroup label="{{ prov }}">
+            {% for ct in cs %}<option value="{{ ct }}" {{ 'selected' if ct==city }}>{{ ct }}{% if city_edition.get(ct) %}（{{ city_edition.get(ct) }}）{% endif %}</option>{% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <label>年级
+        <select name="grade" id="grade" {{ 'disabled' if lock_grade }}>
+          {% for g in grades %}<option value="{{ g }}" {{ 'selected' if g==grade }}>{{ g }}</option>{% endfor %}
+        </select>
+        {% if lock_grade %}<input type="hidden" name="grade" value="{{ grade }}">
+        <span class="muted" style="font-size:12px">这个卡密绑定 {{ grade }}，不能换年级</span>{% endif %}
+      </label>
+    </div>
+
+    <div class="row2">
+      <label>学期
+        <select name="term" id="term">
+          {% for t in terms %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>教材版本
+        <select name="edition" id="edition">
+          {% for e in editions %}<option value="{{ e }}" {{ 'selected' if e==cur_edition }}>{{ e }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div class="row2">
+      <label>难度
+        <select name="diff" id="diff">
+          {% for d in diffs %}<option value="{{ d }}" {{ 'selected' if d==cur_diff }}>{{ diff_label[d] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>科目
+        <select name="subject">
+          <option>数学</option>
+        </select>
+      </label>
+    </div>
+
+    <p class="hint" id="edHint" style="margin:-2px 0 2px"></p>
+    <p class="hint" id="diffHint" style="margin:0 0 2px">「基础」档：题库里明确标『易』的题很少（各年级仅百来道），会优先挑题干短、无图的简单中档题，比「难」明显轻，但不是入门题。</p>
+
+    <div>
+      <span style="font-size:13px;color:var(--ink2)">要生成哪几种卷</span>
+      <span style="display:block;padding:8px 0 2px">
+        <label class="chk"><input type="checkbox" name="unit" value="1" checked>单元卷（每单元 2 份）</label>
+        <label class="chk"><input type="checkbox" name="mid" value="1" checked>期中卷（5 份）</label>
+        <label class="chk"><input type="checkbox" name="final" value="1" checked>期末卷（5 份）</label>
+      </span>
+    </div>
+
+    <p class="hint" id="unitList">本册单元：{% for no, name, _k in units %}{{ no }}{{ ' ' + name if name }}{{ '；' if not loop.last }}{% endfor %}</p>
+
+    <p class="hint" id="sumHint">预计生成 22 份，每份 {{ qtotal }} 题、满分 100 分。整套约 1 分钟，点完别关页面。</p>
+
+    <p class="hint">卡券码填错了？<a href="{{ url_for('rk.redeem') }}">重新输入</a></p>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn primary" type="submit" id="go">开始生成整套试卷</button>
+      <a class="btn ghost" href="{{ url_for('rk.make') }}">恢复默认</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+var CITY_ED = {{ city_edition|tojson }};
+var EXACT = {{ ['北师大版','人教版']|tojson }};
+var CNT = {unit: 12, mid: 5, final: 5};
+var NAMES = {unit: '单元卷', mid: '期中卷', final: '期末卷'};
+
+function edHint(){
+  var e = document.getElementById('edition').value;
+  var el = document.getElementById('edHint');
+  if (EXACT.indexOf(e) >= 0){
+    el.textContent = '按' + e + '的章节目录分卷：单元卷用该版教材的章节名。';
+  } else {
+    el.textContent = '该版本暂按通用知识点分卷，单元卷只标「第N章」，不冒充该版本的教材目录。';
+  }
+}
+function refreshCnt(){
+  var n = 0, parts = [];
+  ['unit', 'mid', 'final'].forEach(function(k){
+    var el = document.querySelector('input[name="' + k + '"]');
+    if (el && el.checked){ n += CNT[k]; parts.push(NAMES[k] + ' ' + CNT[k]); }
+  });
+  document.getElementById('sumHint').textContent = n
+    ? '预计生成 ' + n + ' 份（' + parts.join(' + ') + '），每份 {{ qtotal }} 题、满分 100 分。'
+    : '至少勾选一种卷型。';
+}
+function refreshUnits(){
+  var g = document.getElementById('grade').value;
+  var t = document.getElementById('term').value;
+  var e = document.getElementById('edition').value;
+  fetch('/make/plan?grade=' + encodeURIComponent(g) + '&term=' + encodeURIComponent(t)
+        + '&edition=' + encodeURIComponent(e))
+    .then(function(r){ return r.json(); })
+    .then(function(arr){
+      var txt = '本册单元：' + arr.map(function(x){ return x.no + (x.name ? ' ' + x.name : ''); }).join('；');
+      document.getElementById('unitList').textContent = arr.length ? txt : '该版本这一册没有单元目录，只能生成期中 / 期末卷。';
+      CNT.unit = arr.length * 2;
+      refreshCnt();
+    });
+}
+document.getElementById('city').onchange = function(){
+  var e = CITY_ED[this.value];
+  if (e){ document.getElementById('edition').value = e; }
+  edHint(); refreshUnits();
+};
+document.getElementById('edition').onchange = function(){ edHint(); refreshUnits(); };
+document.getElementById('grade').onchange = refreshUnits;
+document.getElementById('term').onchange = refreshUnits;
+document.querySelectorAll('input[type=checkbox]').forEach(function(el){ el.onchange = refreshCnt; });
+document.getElementById('mkform').onsubmit = function(){
+  var b = document.getElementById('go');
+  b.disabled = true; b.textContent = '正在生成，请稍候…';
+};
+edHint(); refreshCnt();
+</script>
+{% endblock %}

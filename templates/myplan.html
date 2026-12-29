@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}我的课程与费用 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:22px">我的课程与费用</h1>
+  <p class="muted" style="margin:4px 0 0">按次计费：小学 300 / 初中 400 / 高中 800 元每次课。有疑问直接联系AI金老师核对。</p>
+</div>
+
+{% for p in plans %}
+<div class="card" style="margin-top:14px">
+  <div class="section-title" style="margin-top:0">
+    <h2>{{ p.title }}</h2>
+    <span>{% if (p.attend or '参加')=='未参加' %}<span class="badge red">未参加</span>{% elif (p.attend or '参加')=='已完成' %}<span class="badge">已完成</span>{% else %}<span class="badge green">参加中</span>{% endif %}</span>
+  </div>
+  <div class="grid g4">
+    <div class="stat"><div class="k">已上课时</div><div class="v">{{ p.done }}<small>/{{ p.total_lessons|int }}</small></div></div>
+    <div class="stat"><div class="k">剩余课时</div><div class="v">{{ p.left }}<small>课时</small></div></div>
+    <div class="stat"><div class="k">已缴费用</div><div class="v">{{ '{:,.0f}'.format(p.paid) }}<small>元</small></div></div>
+    <div class="stat"><div class="k">待缴</div><div class="v" style="color:{{ '#b3261e' if p.owe>0 else '#1b6b3a' }}">{{ '{:,.0f}'.format(p.owe) }}<small>元</small></div></div>
+  </div>
+  <p class="hint">单价 {{ p.price|int }} 元/次｜开始日期 {{ p.start_date or '—' }}{% if p.note %}｜{{ p.note }}{% endif %}</p>
+  {% if p.records %}
+  <table style="margin-top:8px">
+    <thead><tr><th>日期</th><th>类型</th><th>课时</th><th>金额</th><th>备注</th></tr></thead>
+    <tbody>
+    {% for r in p.records %}
+    <tr>
+      <td>{{ r.date }}</td>
+      <td>{% if r.kind=='lesson' %}上课{% elif r.kind=='payment' %}缴费{% elif r.kind=='refund' %}退费{% else %}调整{% endif %}</td>
+      <td>{{ r.hours or '—' }}</td>
+      <td>{{ '{:,.0f}'.format(r.amount or 0) }}</td>
+      <td class="muted">{{ r.note or '' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% else %}
+<div class="card empty" style="margin-top:14px">还没有培训计划。AI金老师给你排课后，这里会显示课时和缴费记录。</div>
+{% endfor %}
+{% endblock %}

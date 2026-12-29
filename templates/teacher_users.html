@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}账号审核 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="section-title" style="margin-top:0">
+  <h1 style="font-size:22px">账号审核</h1>
+  <span class="muted">待确认 <b id="waitn">{{ wait }}</b> 个</span>
+</div>
+<p class="muted">学员自己注册的账号默认不能导出试卷。老师在这里点「开通」，学员登录后就能直接组卷、下载 Word，不用再输卡密。收回权限随时可以反向操作。</p>
+<p class="muted">「停用」是临时处理：账号立刻被踢下线、之后登不进来，成绩和作业都保留，点「恢复」就回来。「删除」是永久清空，账号连同它的考试答卷、作业、组卷草稿、学习计划一起删掉，不可恢复，所以要点两次确认。</p>
+
+<div class="card" style="margin-top:14px">
+  <form method="get" style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+    <input type="text" name="q" value="{{ kw }}" placeholder="按账号或姓名搜索" style="width:240px">
+    <button class="btn" type="submit">搜索</button>
+    {% if kw %}<a class="btn ghost" href="{{ url_for('rk.teacher_users') }}">清空</a>{% endif %}
+  </form>
+
+  <table>
+    <thead>
+      <tr><th style="width:46px">#</th><th>姓名</th><th>账号</th><th>身份</th><th>年级</th><th>注册时间</th><th>状态</th><th style="width:250px">操作</th></tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      <tr data-uid="{{ r.id }}">
+        <td class="muted">{{ r.id }}</td>
+        <td><b>{{ r.name }}</b></td>
+        <td>{{ r.username }}</td>
+        <td>{% if r.role=='teacher' %}<span class="badge blue">老师</span>{% else %}<span class="badge">学生</span>{% endif %}</td>
+        <td class="muted">{{ r.grade or '—' }}</td>
+        <td class="muted">{{ r.created_at[:16] if r.created_at else '—' }}</td>
+        <td class="st">{% include '_user_st.html' %}</td>
+        <td class="ops">{% include '_user_ops.html' %}</td>
+      </tr>
+    {% endfor %}
+    {% if not rows %}
+      <tr><td colspan="8" class="muted">没有匹配的账号</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+</div>
+
+<div id="toast" style="position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;display:none;
+     background:#1b6b3a;color:#fff;padding:9px 16px;border-radius:6px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.18)"></div>
+
+<script>
+(function(){
+  var timer=null;
+  function toast(msg, bad){
+    var t=document.getElementById('toast');
+    t.textContent=msg;
+    t.style.background = bad ? '#a51b12' : '#1b6b3a';
+    t.style.display='block';
+    clearTimeout(timer);
+    timer=setTimeout(function(){ t.style.display='none'; }, 2600);
+  }
+  function setWait(n){ var el=document.getElementById('waitn'); if(el && n!==undefined) el.textContent=n; }
+
+  document.addEventListener('submit', function(e){
+    var f=e.target;
+    if(!f.classList || !f.classList.contains('act')) return;   /* 只接管本页的动作表单 */
+    e.preventDefault();
+    var sent=f.querySelector('input[name=confirm]');
+    if(f.dataset.del==='1' && sent && sent.value!=='yes'){
+      if(!window.confirm(f.dataset.say||'确定删除？')) return;
+      if(!window.confirm('再确认一次：删除后无法恢复，题库和记录都清空。')) return;
+      sent.value='yes';
+    } else if(f.dataset.say && f.dataset.del!=='1'){
+      if(!window.confirm(f.dataset.say)) return;
+    }
+    var row=f.closest('tr');
+    var btn=f.querySelector('button[type=submit]');
+    var old=btn?btn.textContent:'';
+    if(btn){ btn.disabled=true; btn.textContent='…'; }
+    fetch(f.action,{method:'POST',credentials:'same-origin',
+                    headers:{'X-Requested-With':'fetch'},body:new FormData(f)})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){
+        toast(d.msg||'已处理', !d.ok);
+        if(d.removed){ if(row) row.remove(); }
+        else if(row && d.status_html){
+          row.querySelector('td.st').innerHTML = d.status_html;
+          row.querySelector('td.ops').innerHTML = d.ops_html;
+        }
+        setWait(d.wait);
+      })
+      .catch(function(){
+        if(btn){ btn.disabled=false; btn.textContent=old; }
+        if(sent) sent.value='';
+        f.removeAttribute('class');                 /* 退回普通整页提交，保证一定提交得出去 */
+        try{ HTMLFormElement.prototype.submit.call(f); }catch(err){ f.submit(); }
+      });
+  }, true);
+})();
+</script>
+{% endblock %}

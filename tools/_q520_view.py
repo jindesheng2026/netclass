@@ -1,0 +1,22 @@
+import os, sys, sqlite3
+os.chdir(r"E:\jin\netclass")
+c = sqlite3.connect(r"data/app.db"); c.row_factory = sqlite3.Row
+q = c.execute("SELECT * FROM questions WHERE id=1778520").fetchone()
+if not q:
+    print("no such id"); sys.exit()
+r = c.execute("SELECT * FROM resources WHERE id=?", (q["resource_id"],)).fetchone()
+print("卷:", q["resource_id"], r["name"] if r else "", "| path:", r["path"] if r else "")
+print("stage/grade/subject:", r["stage"] if r else "", r["grade"] if r else "", r["subject"] if r else "")
+print("seq:", q["seq"], "qtype:", q["qtype"], "has_answer:", q["has_answer"], "pickable:", q["pickable"], "txt_bad:", q["txt_bad"])
+print()
+print("=== STEM ===")
+print(q["stem"])
+print()
+print("=== OPTIONS ===")
+print(q["options"])
+print()
+print("=== ANSWER ===")
+print(q["answer"])
+print()
+print("=== ANALYSIS ===")
+print(q["analysis"])

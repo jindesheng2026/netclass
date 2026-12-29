@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+{% block title %}预览整卷 · {{ d.title }}{% endblock %}
+{% block body %}
+{% set act = {'drill': '练习', 'challenge': '挑战'}.get(mode, '考试') %}
+{% set again = {'drill': '抽题', 'challenge': '抽题'}.get(mode, '组卷') %}
+{% if mode == 'drill' %}{% set back = url_for('drill', grade=d.grade, subject=d.subject) %}
+{% elif mode == 'challenge' %}{% set back = url_for('challenge', grade=d.grade, subject=d.subject) %}
+{% else %}{% set back = url_for('practice_build', grade=d.grade, subject=d.subject) %}{% endif %}
+<div class="card" style="position:sticky;top:0;z-index:5">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
+    <div>
+      <h1 style="font-size:20px;margin:0">{{ d.title }}</h1>
+      <p class="muted" style="margin:6px 0 0">
+        {{ d.grade }} {{ d.subject }} ｜ {{ qs|length }} 题 ｜ 满分 {{ '%g'|format(total) }} 分 ｜
+        {% if cfg.spec %}卷型：{{ cfg.spec }}（目标 {{ cfg.target_total|round(1) if cfg.target_total % 1 else cfg.target_total|int }} 分{% if cfg.minutes %}、{{ cfg.minutes }} 分钟{% endif %}）
+          {% if cfg.target_total and total != cfg.target_total %}<span style="color:#8b1a1a">· 差 {{ (cfg.target_total - total)|round(1) }} 分</span>{% endif %} ｜
+        {% endif %}
+        {% if mode in ('drill','challenge') %}{% if cfg.topic %}知识点：{{ cfg.topic }}{% else %}{% if mode=='challenge' %}综合压轴{% else %}综合训练{% endif %}{% endif %}{% endif %}
+        <span style="color:#8b1a1a">（草稿 · 还未开考）</span>
+      </p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <form method="post" action="{{ url_for('practice_confirm', did=d.id) }}"
+            data-confirm="确认按这张卷开考？开考后题目不能再换。">
+        <button class="btn primary" type="submit">确认无误，开始{{ act }}</button>
+      </form>
+      <form method="post" action="{{ url_for('export_draft', did=d.id) }}?answers=0" style="margin:0">
+        <button class="btn" type="submit" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出 Word · 学生版</button>
+      </form>
+      {% if u.role != 'student' %}
+      <form method="post" action="{{ url_for('export_draft', did=d.id) }}?answers=1" style="margin:0">
+        <button class="btn ghost" type="submit">导出 Word · 答案版</button>
+      </form>
+      {% endif %}
+      <a class="btn ghost" href="{{ back }}">重新{{ again }}</a>
+      <form method="post" action="{{ url_for('practice_del', did=d.id) }}" data-confirm="放弃这张草稿卷？">
+        <button class="btn ghost" type="submit">放弃</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% if dropped_n %}
+<div class="card" style="margin-top:12px;border-color:#f3c2b8;background:#fff7f5;color:#8b1a1a;padding:10px 14px">
+  <b>本卷已剔除 {{ dropped_n }} 道失效或已出组卷池的题</b>（原 {{ orig_n }} 题 → 现有效 {{ qs|length }} 题，实际满分 {{ '%g'|format(total) }} 分）。
+  {% for x in dropped[:5] %}#{{ x.qid }}（{{ x.reason }}）{% if not loop.last %}、{% endif %}{% endfor %}{% if dropped_n > 5 %} 等{% endif %}。
+  换题/确认/导出时会自动写回清理后的草稿并提示。
+</div>
+{% endif %}
+
+{% if qs %}
+<div class="card" style="margin-top:12px;padding:12px 16px;background:#fbfcff">
+  <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;font-size:13.5px">
+    {% if check.star_ok %}
+    <div style="min-width:230px">
+      <div class="muted" style="margin-bottom:5px;font-weight:600;color:#334155">难度分布</div>
+      {% set smax = [check.star[1], check.star[2], check.star[3], check.star[4], check.star[5]]|max %}
+      {% for s in [1,2,3,4,5] %}
+      <div style="display:flex;align-items:center;gap:7px;line-height:1.7">
+        <span style="width:64px;color:#64748b">{{ star_names[s] }}</span>
+        <span style="flex:1;max-width:110px;height:7px;background:#eef2f7;border-radius:4px;overflow:hidden">
+          <span style="display:block;height:100%;width:{{ (check.star[s] * 100 / smax)|round(1) if smax else 0 }}%;
+                background:{{ '#dc2626' if s==5 else ('#ea8a23' if s==4 else ('#3b82f6' if s==3 else '#94a3b8')) }}"></span>
+        </span>
+        <span style="width:26px;text-align:right">{{ check.star[s] }}</span>
+      </div>
+      {% endfor %}
+      {% if check.no_star %}<div style="color:#8b1a1a;font-size:12px;margin-top:3px">{{ check.no_star }} 道还没算星级</div>{% endif %}
+    </div>
+
+    <div style="min-width:230px">
+      <div class="muted" style="margin-bottom:5px;font-weight:600;color:#334155">难度配比</div>
+      {% if check.want %}
+        {% for k in ['easy','mid','hard'] %}
+        <div style="line-height:1.75">
+          <span style="display:inline-block;width:34px;color:#64748b">{{ mix_cn[k] }}</span>
+          目标 <b>{{ check.want[k] }}</b> 道 ／ 实际 <b style="color:{{ '#b45309' if check.have[k] != check.want[k] else '#15803d' }}">{{ check.have[k] }}</b> 道
+        </div>
+        {% endfor %}
+        <div style="margin-top:3px;color:{{ '#8b1a1a' if check.off > 2 else '#64748b' }};font-size:12px">
+          {% if check.off == 0 %}配比正好达成{% elif check.off <= 2 %}偏差 {{ check.off }} 道，可接受{% else %}偏差 {{ check.off }} 道：题库该档位题不够，已用其他难度补{% endif %}
+          {% if check.mix_out %}（另有 {{ check.mix_out }} 道不参与配比）{% endif %}
+        </div>
+      {% else %}
+        <div style="line-height:1.8;color:#64748b">
+          未设配比{% if check.finals %}｜压轴 <b style="color:#b45309">{{ check.finals }}</b> 道{% endif %}
+        </div>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px">
+          {% if mode == 'drill' %}专项训练按题级难度抽，不设「易:中:难」配比{% else %}要按「易:中:难」自动分档，回组卷页选配比{% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div style="min-width:280px;flex:1">
+      <div class="muted" style="margin-bottom:5px;font-weight:600;color:#334155">难度</div>
+      <div style="font-size:12.5px;color:#64748b;line-height:1.7">
+        {{ d.subject }}不参与题级星级，这张卷不做难度分布和配比体检。
+      </div>
+    </div>
+    {% endif %}
+
+    <div style="min-width:250px;flex:1">
+      <div class="muted" style="margin-bottom:5px;font-weight:600;color:#334155">考点覆盖 <span style="font-weight:400">{{ check.n_tags }} 个</span>
+        {% if check.finals %}<span style="margin-left:10px;color:#b45309">压轴 {{ check.finals }} 道</span>{% endif %}
+      </div>
+      <div style="line-height:1.9">
+        {% for t, cn in check.top_tags %}
+        <span class="badge" style="background:#f1f5f9;color:#475569;margin:0 4px 4px 0">{{ t }}{% if cn > 1 %} ×{{ cn }}{% endif %}</span>
+        {% else %}
+        <span class="muted">题库里这道题没标考点</span>
+        {% endfor %}
+      </div>
+      {% if check.target %}
+      <div style="font-size:12px;margin-top:4px;color:{{ '#8b1a1a' if check.diff_total else '#64748b' }}">
+        分值合计 {{ '%g'|format(total) }} 分，卷型目标 {{ '%g'|format(check.target) }} 分
+        {% if check.diff_total %}（差 {{ '%g'|format(check.diff_total) }} 分，可在下面逐题改分）{% else %}（对得上）{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% for q in qs %}
+<div class="q-card" style="margin-top:14px">
+  <div class="q-top">
+    <span class="q-no">第 {{ q.seq }} 题</span>
+    <span class="badge" style="background:#eef2ff;color:#1b41a8">{{ q.kind_label }}</span>
+    <span>{{ '%g'|format(q.plan_score) }} 分</span>
+    {% if q.diff_star %}
+    <span class="badge" title="题级难度分 {{ q.diff_score }}"
+          style="background:{{ '#fff7ed' if q.is_final else '#f8fafc' }};color:{{ '#b45309' if q.is_final else '#475569' }}">
+      {{ '★' * q.diff_star }}{{ '☆' * (5 - q.diff_star) }} {{ star_names[q.diff_star] }}{{ ' · 压轴' if q.is_final else '' }}
+    </span>
+    {% endif %}
+    {% if u and u.role=='teacher' %}<span class="badge" style="background:#f3f4f6;color:#555;font-family:Consolas,monospace">#{{ q.id }}</span>{{ rq_tag(q.id, q.resource_id, u) }}{% endif %}
+    <form method="post" action="{{ url_for('practice_swap', did=d.id) }}" style="margin-left:auto">
+      <input type="hidden" name="pos" value="{{ q.seq - 1 }}">
+      <button class="btn ghost" type="submit" style="padding:3px 10px;font-size:13px">换一题</button>
+    </form>
+  </div>
+
+  <div class="q-stem">{{ q.stem|render_q(q.resource_id) }}</div>
+
+  {% if q.short_stem and u and u.role=='teacher' %}
+  <div style="margin-top:8px;padding:6px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:13px;color:#92400e">
+    题干较简（原卷原样如此），发卷前建议先看一眼原卷这题对不对得上。
+    <a href="#" class="orig-locate" data-qid="{{ q.id }}" data-rid="{{ q.resource_id }}" style="margin-left:6px">定位原卷页</a>
+  </div>
+  {% endif %}
+
+  {% if q.options_list %}
+    <div class="opt-wrap">
+      {% for o in q.options_list %}
+      <div class="opt-view">
+        <span class="letter">{{ 'ABCDEFGH'[loop.index0] }}</span>
+        <span class="val">{{ o|render_q(q.resource_id, true) }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <details style="margin-top:8px">
+    <summary class="muted" style="cursor:pointer">看答案与解析</summary>
+    <div class="a" style="background:#f7f7f7;border-left:3px solid #2a7;padding:8px 12px;margin-top:6px;border-radius:4px">
+      <div><b>答案：</b>{{ (q.answer or '（缺）')|render_q(q.resource_id) }}</div>
+      {% if q.analysis %}<div style="margin-top:6px;color:#555">{{ q.analysis|render_q(q.resource_id) }}</div>{% endif %}
+    </div>
+  </details>
+</div>
+{% endfor %}
+
+<div class="card" style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <span class="muted">共 {{ qs|length }} 题 ｜ 满分 {{ '%g'|format(total) }} 分 ｜ 换过的题会即时反映在上面的题面里</span>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <form method="post" action="{{ url_for('export_draft', did=d.id) }}?answers=0" style="margin:0">
+      <button class="btn" type="submit" {% if not (u.role=='teacher' or u.approved) %}disabled title="导出 Word 需要老师在「账号审核」里开通"{% endif %}>导出 Word · 学生版</button>
+    </form>
+    {% if u.role != 'student' %}
+    <form method="post" action="{{ url_for('export_draft', did=d.id) }}?answers=1" style="margin:0">
+      <button class="btn ghost" type="submit">导出 Word · 答案版</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('practice_confirm', did=d.id) }}"
+          data-confirm="确认按这张卷开考？开考后题目不能再换。">
+      <button class="btn primary" type="submit">确认无误，开始{{ act }}</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  document.querySelectorAll('.orig-locate').forEach(function(el){
+    el.addEventListener('click', function(ev){
+      ev.preventDefault();
+      if (el.dataset.pno) { window.open(el.href, '_blank'); return; }
+      if (el.dataset.busy) return;
+      el.dataset.busy = '1';
+      el.textContent = '定位中…（这卷是 Word 的话第一次要转 PDF，约 5 秒）';
+      fetch('/qc/review/locate?qid=' + el.dataset.qid)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          delete el.dataset.busy;
+          if (!d.ok || !d.pages || !d.pages.length) {
+            el.textContent = '定位不到页码（原卷可能不在盘上），可按题干在 PDF 里找';
+            return;
+          }
+          var pno = d.pages[0];
+          if (d.crop && d.crop.url) {
+            el.dataset.pno = pno;
+            el.href = d.crop.url;
+            el.target = '_blank';
+            el.rel = 'noopener';
+            el.textContent = '本题原卷区域（第 ' + pno + ' 页），再点重开';
+            window.open(d.crop.url, '_blank');
+            return;
+          }
+          el.dataset.pno = pno;
+          el.href = '/qc/review/page/' + el.dataset.rid + '/' + pno + '.png';
+          el.target = '_blank';
+          el.rel = 'noopener';
+          el.textContent = '原卷第 ' + pno + ' 页' + (d.exact ? '' : '（大概页）') + '，再点重开';
+          window.open(el.href, '_blank');
+        })
+        .catch(function(){
+          delete el.dataset.busy;
+          el.textContent = '定位失败，稍后再点一次';
+        });
+    });
+  });
+})();
+</script>
+{% endblock %}

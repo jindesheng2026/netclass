@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}缺已知条件 · AI金老师网校{% endblock %}
+{% block body %}
+<h1 style="font-size:22px">缺已知条件的题</h1>
+<p class="muted">分两类：<b>文字缺条件</b>——抽取时公式、字母、数值没抽出来，题干读不通（例：「如图， 中， ，D为 的中点」）；
+<b>图缺</b>——题干说「如图」，但内嵌图和图片字段都是空的。
+两类都<b>已经排除在自动组卷之外</b>，不会进随机组卷、专项训练和在线考试；修好题干后点「改这题」，保存时会自动解除标记。</p>
+
+<div class="card" style="margin-top:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+  <span>合计 <b>{{ '{:,}'.format(total) }}</b> 道</span>
+  {% for g in groups %}<span class="badge">{{ g.subject }} {{ g.c }}</span>{% endfor %}
+  <a class="btn ghost" href="{{ url_for('teacher_cond_csv') }}">导出逐题清单 CSV</a>
+  <a class="btn ghost" href="{{ url_for('teacher_cond_by_file') }}">按文件汇总 CSV</a>
+  <a class="btn ghost" href="{{ url_for('teacher') }}">回工作台</a>
+</div>
+
+<p class="muted" style="margin-top:10px">第 {{ page }}/{{ pages }} 页</p>
+
+{% for q in rows %}
+<div class="q-card">
+  <div class="q-top">
+    <span class="q-no">#{{ q.id }}</span>
+    <span>{{ q.grade or '' }} {{ q.subject or '' }} ｜ 第 {{ q.seq }} 题 ｜
+      {{ {'choice':'选择','multi':'多选','judge':'判断','fill':'填空','solve':'解答'}.get(q.qtype, q.qtype) }}
+      <span class="badge orange">{{ (q.cond_reason or '缺已知条件')[:12] }}</span>
+      <a class="btn sm ghost" href="{{ url_for('paper', rid=q.rid) }}">看原卷</a>
+      <a class="btn sm ghost" href="{{ url_for('question_edit', qid=q.id) }}">改这题</a>
+    </span>
+  </div>
+  <div class="q-stem">{{ q.stem|render_q(q.rid) }}</div>
+  {% if q.answer %}<div class="muted" style="margin-top:6px">答案：{{ q.answer[:80] }}</div>{% endif %}
+  <div class="muted" style="font-size:12px;margin-top:4px">{{ q.name }}</div>
+</div>
+{% else %}
+<div class="card empty">没有标记为缺已知条件的题。</div>
+{% endfor %}
+
+{% if pages > 1 %}
+<div style="display:flex;gap:10px;margin-top:14px">
+  {% if page > 1 %}<a class="btn ghost" href="{{ url_for('teacher_cond', page=page-1) }}">上一页</a>{% endif %}
+  {% if page < pages %}<a class="btn ghost" href="{{ url_for('teacher_cond', page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

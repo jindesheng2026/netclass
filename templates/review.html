@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}待确认入库 · AI金老师网校{% endblock %}
+{% block body %}
+<h1 style="font-size:22px">待确认入库</h1>
+<p class="muted">新卷第一次入库时，系统会先把题目和题库里已有的题比对一遍。只要命中重复，整卷先<b>挂起来</b>，题不入库、不进组卷池，等您决定：<b>确认入库</b>（照收，含重复）或<b>放弃入库</b>（这卷不要，之后也不会自动重跑）。重解析同一份卷、或已确认过的卷不再拦。</p>
+
+<div class="card" style="margin-top:14px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+  <span>待确认 <b>{{ '{:,}'.format(total) }}</b> 卷</span>
+  <a class="btn ghost" href="{{ url_for('teacher') }}">回工作台</a>
+</div>
+
+{% for r in rows %}
+<div class="card" style="margin-top:10px">
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    <span class="q-no">#{{ r.rid }}</span>
+    <b>{{ r.name }}</b>
+    <span class="badge">{{ r.subject or '未标' }} {{ r.stage or '' }}{{ r.grade or '' }}</span>
+    <span class="badge orange">{{ r.n_dup }}/{{ r.nq }} 题重复</span>
+    <span class="muted" style="font-size:12px">{{ r.created_at }}</span>
+  </div>
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn sm" href="{{ url_for('teacher_review_one', rid=r.rid) }}">逐题对照</a>
+    <a class="btn sm ghost" href="{{ url_for('paper', rid=r.rid) }}">看原卷</a>
+  </div>
+</div>
+{% else %}
+<div class="card empty">没有待确认的卷。</div>
+{% endfor %}
+
+{% if pages > 1 %}
+<div style="display:flex;gap:10px;margin-top:14px">
+  {% if page > 1 %}<a class="btn ghost" href="{{ url_for('teacher_review', page=page-1) }}">上一页</a>{% endif %}
+  <span class="muted" style="line-height:32px">第 {{ page }}/{{ pages }} 页</span>
+  {% if page < pages %}<a class="btn ghost" href="{{ url_for('teacher_review', page=page+1) }}">下一页</a>{% endif %}
+</div>
+{% endif %}
+
+{% if done %}
+<h2 style="font-size:16px;margin-top:22px">最近处理过的</h2>
+<div class="card">
+  {% for d in done %}
+  <div style="padding:5px 0;border-bottom:1px solid #f0f0f0;font-size:13px">
+    <span class="badge {% if d.status=='confirmed' %}green{% else %}gray{% endif %}">{{ '已入库' if d.status=='confirmed' else '已放弃' }}</span>
+    #{{ d.rid }} {{ d.name }} ｜ {{ d.n_dup }}/{{ d.nq }} 题重复 ｜ {{ d.decided_at }}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

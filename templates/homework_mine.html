@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}我的作业 · AI金老师网校{% endblock %}
+{% block body %}
+<div class="card">
+  <h1 style="font-size:22px">我的作业</h1>
+  <p class="muted" style="margin:4px 0 0">老师布置的作业都在这里，点「开始做」直接考，交卷立刻判分</p>
+</div>
+
+{% if rows %}
+<div class="grid g3" style="margin-top:14px">
+  {% for h in rows %}
+  <div class="card" style="padding:16px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+      <b style="font-size:15px">{{ h.title }}</b>
+      {% if h.status=='done' %}<span class="badge green">已完成</span>
+      {% elif h.status=='doing' %}<span class="badge orange">做题中</span>
+      {% elif h.due_date and h.due_date < today %}<span class="badge red">已逾期</span>
+      {% else %}<span class="badge">待完成</span>{% endif %}
+    </div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">
+      截止 {{ h.due_date or '不限' }}{% if h.note %} ｜ {{ h.note }}{% endif %}
+    </p>
+    {% if h.status=='done' %}
+    <p class="muted" style="font-size:13px;margin:6px 0 0">得分 <b style="color:#1b6b3a">{{ h.score if h.score is not none else '—' }}</b></p>
+    <a class="btn sm block" style="margin-top:8px" href="{{ url_for('result', eid=h.exam_id) }}">看讲评</a>
+    {% else %}
+    <form method="post" action="{{ url_for('homework_start', hid=h.id) }}" style="margin-top:10px">
+      <button class="btn primary sm block" type="submit">{{ '继续做' if h.status=='doing' else '开始做' }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty" style="margin-top:14px">还没有作业。老师布置后会出现在这里。</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+import os
+import sys
+
+sys.path.insert(0, r"E:\jin\netclass")
+os.chdir(r"E:\jin\netclass")
+import golden
+import app
+from flask import session
+from playwright.sync_api import sync_playwright
+
+with app.app.test_request_context('/'):
+    session['uid'] = 2
+    cookie = app.app.session_interface.get_signing_serializer(app.app).dumps(dict(session))
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={'width': 1080, 'height': 800})
+    ctx.add_cookies([{'name': 'session', 'value': cookie, 'domain': '127.0.0.1', 'path': '/'}])
+    pg = ctx.new_page()
+    for qid in (1243106, 29079, 73718):
+        pg.goto('http://127.0.0.1:8000/q/%d' % qid)
+        pg.wait_for_timeout(400)
+        out = r'E:\jin\netclass\data\export\_d444_shot_%d.png' % qid
+        pg.screenshot(path=out)
+        print('saved', out)
+    b.close()
+golden.check_truth()
+golden.check_base()
