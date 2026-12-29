@@ -26,7 +26,7 @@
 {% if u.role=='teacher' %}
 <section class="card">
   <h2>给学生重设密码</h2>
-  <p class="hint">学生忘记密码时用这栏。不填就默认 123456，改完把新密码告诉学生本人。</p>
+  <p class="hint">学生忘记密码时用这栏。填写不少于 6 位的新密码，改完把新密码告诉学生本人。</p>
   <form method="post" action="{{ url_for('account_reset', uid=0) }}" id="resetForm" class="form-inline">
     <label>学员
       <select name="uid" id="uidSel">
@@ -36,7 +36,7 @@
       </select>
     </label>
     <label>新密码
-      <input type="text" name="password" value="123456" minlength="6">
+      <input type="text" name="password" minlength="6" placeholder="至少 6 位">
     </label>
     <button class="btn" type="submit" data-confirm="确认重设该学员的密码？">重设</button>
   </form>

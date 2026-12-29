@@ -240,7 +240,7 @@
         <form method="post" action="{{ url_for('teacher_reset_pwd', uid=s.id) }}"
               data-confirm="把 {{ s.name }} 的密码重置成这个新密码？"
               style="display:flex;gap:4px;align-items:center;margin:0">
-          <input name="pwd" placeholder="留空＝123456" style="width:104px;padding:4px 6px;font-size:12px">
+          <input name="pwd" placeholder="新密码≥6位" style="width:104px;padding:4px 6px;font-size:12px">
           <button class="btn sm" type="submit" style="white-space:nowrap">重置</button>
         </form>
       </td>

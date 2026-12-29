@@ -1881,7 +1881,10 @@ def account_reset(uid):
     if not stu:
         flash('学员不存在')
         return redirect(url_for('account'))
-    pwd = (request.form.get('password') or '').strip() or '123456'
+    pwd = (request.form.get('password') or '').strip()
+    if not pwd:
+        flash('请填写新密码')
+        return redirect(url_for('account'))
     if len(pwd) < 6:
         flash('密码至少 6 位')
         return redirect(url_for('account'))
@@ -6203,7 +6206,10 @@ def teacher_reset_pwd(uid):
     if not stu:
         flash('没有这个学员')
         return redirect(url_for('teacher'))
-    pwd = (request.form.get('pwd') or '').strip() or '123456'
+    pwd = (request.form.get('pwd') or '').strip()
+    if not pwd:
+        flash('请填写新密码')
+        return redirect(url_for('teacher'))
     if len(pwd) < 6:
         flash('密码至少 6 位')
         return redirect(url_for('teacher'))
@@ -6897,11 +6903,14 @@ def notfound(e):
 
 def seed_teacher():
     if not db.q1('SELECT id FROM users WHERE username=?', ('teacher',)):
-        init_pw = os.environ.get('NETCLASS_TEACHER_PASSWORD') or 'teacher123'
+        init_pw = os.environ.get('NETCLASS_TEACHER_PASSWORD')
+        if not init_pw:
+            init_pw = secrets.token_urlsafe(12)
+            print('未设置 NETCLASS_TEACHER_PASSWORD，本次随机生成教师初始口令：%s（请立即保存并登录后修改）' % init_pw)
         db.execute('INSERT INTO users(username,password_hash,name,role,grade,subjects,created_at) VALUES(?,?,?,?,?,?,?)',
                    ('teacher', generate_password_hash(init_pw), '金老师', 'teacher', '', '',
                     now_str()))
-        print('已创建老师账号 teacher（默认口令见使用说明；可用 NETCLASS_TEACHER_PASSWORD 覆盖）')
+        print('已创建老师账号 teacher（初始口令见上方打印；可用 NETCLASS_TEACHER_PASSWORD 覆盖）')
 
 
 def bootstrap():

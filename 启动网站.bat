@@ -10,7 +10,6 @@ echo.
 echo Local : http://127.0.0.1:8000
 for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do echo LAN   : http://%%a:8000
 echo.
-echo Teacher account: teacher / teacher123
 echo Logs: data\_srv_err.log  data\_autostart.log
 echo.
 pause
