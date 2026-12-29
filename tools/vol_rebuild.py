@@ -56,8 +56,9 @@ BLANK = re.compile(r'[＝=]\s*[，,；;。．]|[＝=]\s*[）)]|[（(]\s*[A-Za-z]
 MATHTOK = re.compile(r'^[\w\d\.\+\-\×\÷\=\√\^\²\³\⁴\⁵\⁶\⁷\⁸\⁹\(\)/]{1,10}$')
 CN = re.compile(r'[\u4e00-\u9fa5]')
 
-# 每页 OCR 一次，同卷多题共享
+# 每页坐标层/OCR 各算一次，同卷多题共享；key 必须含卷路径，不能用 id(doc)
 _OCR_CACHE = {}
+_LINE_CACHE = {}
 _ENG = None
 
 
@@ -98,9 +99,9 @@ def _engine():
     return _ENG
 
 
-def ocr_page(doc, pno):
+def ocr_page(doc, pno, tag=''):
     """渲染页图 → RapidOCR → 短数学 token 列表 [(x,y,txt,score)]。"""
-    key = (id(doc), pno)
+    key = (tag, pno)
     if key in _OCR_CACHE:
         return _OCR_CACHE[key]
     pg = doc[pno]
@@ -173,18 +174,23 @@ def is_formula_line(t):
         bool(re.fullmatch(r'[\w\d\.\+\-\×\÷\=\√\^\²\³\⁴\⁵\⁶\⁷\⁸\⁹\(\)/,，;；．。 ]{3,80}', t))
 
 
-def page_lines(doc, pno, need_ocr=True):
+def page_lines(doc, pno, need_ocr=True, tag=''):
     """合并坐标层行 + OCR 公式行，按视觉 y 排序，返回 [(y, text)]。"""
+    key = (tag, pno)
+    if key in _LINE_CACHE:
+        return _LINE_CACHE[key]
     try:
         lines, _nf = vol_coords.layout_lines(doc[pno])
     except Exception:
         lines = []
     out = [(y, t) for y, t in lines]
+    # 仅当文字层确实留下公式空位时才做页级 OCR；否则坐标层已足够
     has_blank = any(re.search(r'[＝=]\s*[，,；;]|^\s*[＝=]\s*$', t) for _, t in lines)
-    if need_ocr and (has_blank or not any(is_formula_line(t) for _, t in lines)):
-        for y, f in ocr_fraction_lines(ocr_page(doc, pno)):
+    if need_ocr and has_blank:
+        for y, f in ocr_fraction_lines(ocr_page(doc, pno, tag)):
             out.append((y, f))
     out.sort(key=lambda z: z[0])
+    _LINE_CACHE[key] = out
     return out
 
 
@@ -197,12 +203,14 @@ def candidate_pages(doc, ptexts, q):
             if a in norm_cn(t):
                 hits.add(i)
                 break
+    # hints 是 1-based 页码，hits 已是 0-based；统一转 0-based 再扩邻页
+    base = {p - 1 for p in hints} | set(hits)
     out = set()
-    for p in hints | hits:
+    for p in base:
         for d in (-1, 0, 1):
-            if 0 <= p - 1 + d < len(doc):
-                out.add(p - 1 + d)
-    return sorted(out), hints, hits
+            if 0 <= p + d < len(doc):
+                out.add(p + d)
+    return sorted(out)[:10], hints, hits
 
 
 QSTART = re.compile(r'^\s*(?:\d{1,3}[．.、]|【解析】|【答案】|典例\s*\d|例\s*\d)')
@@ -275,14 +283,14 @@ def _fill(s, ms, formulas):
     return ''.join(pieces)
 
 
-def plan_for_question(conn, doc, ptexts, q, need_ocr=True):
+def plan_for_question(conn, doc, ptexts, q, need_ocr=True, tag=''):
     """生成修补计划。L1 逐空位锚点 → 紧邻公式行；L2 题级锚点定位页 → 页内公式按视觉序。"""
     pages, hints, hits = candidate_pages(doc, ptexts, q)
     if not pages:
         return None
     all_lines = []
     for pno in pages:
-        for y, t in page_lines(doc, pno, need_ocr):
+        for y, t in page_lines(doc, pno, need_ocr, tag):
             all_lines.append((pno, y, t))
     if not all_lines:
         return None
@@ -400,7 +408,7 @@ def main():
         for q in qs:
             stat['题'] += 1
             try:
-                p = plan_for_question(conn, doc, ptexts, q, not a.no_ocr)
+                p = plan_for_question(conn, doc, ptexts, q, not a.no_ocr, path)
             except Exception:
                 p = None
             if not p:
@@ -419,6 +427,8 @@ def main():
             print('  [%d/%d] 累计可修 %d / 已扫 %d 题，%.1fs'
                   % (vi, len(vols), stat['可修题'], stat['题'], time.time() - t0), flush=True)
         doc.close()
+        _OCR_CACHE.clear()
+        _LINE_CACHE.clear()
     print('\n=== 汇总 ===', dict(stat), '耗时 %.1fs' % (time.time() - t0))
     for p in plans[:6]:
         print('\n#%d rid=%d 页=%s 公式=%s' % (p['qid'], p['rid'], p['pages'], p['formulas'][:4]))
